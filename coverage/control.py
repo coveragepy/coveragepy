@@ -569,6 +569,7 @@ class Coverage(TConfigurable):
 
     def _init_for_start(self) -> None:
         """Initialization for start()"""
+        # Construct the collector.
         concurrency: list[str] = self.config.concurrency
         if "multiprocessing" in concurrency:
             if self.config.config_file is None:
@@ -623,6 +624,7 @@ class Coverage(TConfigurable):
 
         assert self._data is not None
         self._collector.use_data(self._data, self.config.context)
+
         # Early warning if we aren't going to be able to support plugins.
         if self._plugins.file_tracers and not self._core.supports_plugins:
             self._warn(
