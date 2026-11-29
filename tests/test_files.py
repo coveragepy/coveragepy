@@ -9,9 +9,8 @@ import itertools
 import os
 import os.path
 import re
-
-from typing import Any
 from collections.abc import Iterable
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -30,7 +29,6 @@ from coverage.files import (
     flat_rootname,
     globs_to_regex,
 )
-
 from tests.coveragetest import CoverageTest
 from tests.helpers import os_sep
 
@@ -327,6 +325,11 @@ def globs_to_regex_params(
                     matches=["a+b/foo", "a+b/foobar", "x{y}z/foobar"],
                     nomatches=["aab/foo", "ab/foo", "xyz/foo"],
                 ),
+                globs_to_regex_params(
+                    ["foo/a\nb*"],
+                    matches=["foo/a\nb", "foo/a\nbc"],
+                    nomatches=["foo/ab", "foo/axb"],
+                ),
             ]
         )
     ),
@@ -457,7 +460,7 @@ class MatcherTest(CoverageTest):
         self.assertMatches(fnm, filepath, expected_match)
 
     def test_glob_matcher_overload(self) -> None:
-        fnm = GlobMatcher(["*x%03d*.txt" % i for i in range(500)])
+        fnm = GlobMatcher([f"*x{i:03d}*.txt" for i in range(500)])
         self.assertMatches(fnm, "x007foo.txt", True)
         self.assertMatches(fnm, "x123foo.txt", True)
         self.assertMatches(fnm, "x798bar.txt", False)
@@ -524,6 +527,16 @@ class PathAliasesTest(CoverageTest):
         aliases = PathAliases(relative=rel_yn)
         aliases.add("/home/*/src", "./mysrc")
         self.assert_unchanged(aliases, "/home/foo/srcetc")
+
+    def test_maps_only_the_matched_prefix(self, rel_yn: bool) -> None:
+        # Only the part the rule matched is replaced, not every occurrence of it.
+        aliases = PathAliases(relative=rel_yn)
+        aliases.add("/ci/src", "./mysrc")
+        self.assert_mapped(
+            aliases,
+            "/ci/src/vendor/ci/src/a.py",
+            "./mysrc/vendor/ci/src/a.py",
+        )
 
     def test_no_map_if_not_exist(self, rel_yn: bool) -> None:
         aliases = PathAliases(relative=rel_yn)
@@ -592,6 +605,20 @@ class PathAliasesTest(CoverageTest):
         msg = "Pattern must not end with wildcards."
         with pytest.raises(ConfigError, match=msg):
             aliases.add(badpat, "fooey")
+
+    @pytest.mark.parametrize(
+        "result",
+        [
+            "*/site-packages/",
+            "*/step*series/",
+            "*/step?series/",
+        ],
+    )
+    def test_result_cant_have_wildcards(self, result: str) -> None:
+        aliases = PathAliases()
+        msg = f"Result path must not contain wildcards: {result!r}"
+        with pytest.raises(ConfigError, match=re.escape(msg)):
+            aliases.add("*/stepseries/", result)
 
     def test_no_accidental_munging(self) -> None:
         aliases = PathAliases()

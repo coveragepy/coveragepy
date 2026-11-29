@@ -3,6 +3,8 @@
 
 """Helpers for coverage.py tests."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import collections
@@ -18,7 +20,6 @@ import subprocess
 import sys
 import textwrap
 import warnings
-
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, NoReturn, TypeVar, cast
@@ -209,12 +210,12 @@ def re_lines(pat: str, text: str, match: bool = True) -> list[str]:
 
     """
     assert len(pat) < 200, "It's super-easy to swap the arguments to re_lines"
-    return [l for l in text.splitlines() if bool(re.search(pat, l)) == match]
+    return [line for line in text.splitlines() if bool(re.search(pat, line)) == match]
 
 
 def re_lines_text(pat: str, text: str, match: bool = True) -> str:
     """Return the multi-line text of lines selected by `pat`."""
-    return "".join(l + "\n" for l in re_lines(pat, text, match=match))
+    return "".join(line + "\n" for line in re_lines(pat, text, match=match))
 
 
 def re_line(pat: str, text: str) -> str:
@@ -277,22 +278,6 @@ def arcz_to_arcs(arcz: str) -> list[TArc]:
                 bsgn = -1
         arcs.append((asgn * _arcz_map[a], bsgn * _arcz_map[b]))
     return sorted(arcs)
-
-
-@contextlib.contextmanager
-def change_dir(new_dir: str | Path) -> Iterator[None]:
-    """Change directory, and then change back.
-
-    Use as a context manager, it will return to the original
-    directory at the end of the block.
-
-    """
-    old_dir = os.getcwd()
-    os.chdir(str(new_dir))
-    try:
-        yield
-    finally:
-        os.chdir(old_dir)
 
 
 T = TypeVar("T")
@@ -410,7 +395,7 @@ def all_our_source_files() -> Iterable[tuple[Path, str]]:
     cov_dir = Path(__file__).parent.parent
     # To run against all the files in the tox venvs:
     #   for source_file in cov_dir.rglob("*.py"):
-    for sub in [".", "ci", "coverage", "lab", "tests"]:
+    for sub in [".", "tools", "coverage", "lab", "tests"]:
         assert (cov_dir / sub).is_dir()
         for source_file in (cov_dir / sub).glob("*.py"):
             yield (source_file, source_file.read_text(encoding="utf-8"))

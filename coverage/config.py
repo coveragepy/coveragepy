@@ -3,6 +3,8 @@
 
 """Config file for coverage.py"""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import base64
@@ -14,11 +16,12 @@ import os
 import os.path
 import re
 from collections.abc import Callable, Iterable, Mapping
+from tomllib import TOMLDecodeError
 from typing import Any, Final
 
 from coverage.exceptions import ConfigError
 from coverage.misc import human_sorted_items, isolate_module, substitute_variables
-from coverage.tomlconfig import TomlConfigParser, TomlDecodeError
+from coverage.tomlconfig import TomlConfigParser
 from coverage.types import (
     TConfigSectionIn,
     TConfigSectionOut,
@@ -53,7 +56,8 @@ class HandyConfigParser(configparser.ConfigParser):
         encoding_unused: str | None = None,
     ) -> list[str]:
         """Read a file name as UTF-8 configuration data."""
-        return super().read(filenames, encoding="utf-8")
+        # utf-8-sig also accepts a file that starts with a byte order mark.
+        return super().read(filenames, encoding="utf-8-sig")
 
     def real_section(self, section: str) -> str | None:
         """Get the actual name of a section."""
@@ -150,7 +154,7 @@ TConfigParser = HandyConfigParser | TomlConfigParser
 DEFAULT_EXCLUDE = [
     r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)",
     r"^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)",
-    r"if (typing\.)?TYPE_CHECKING:",
+    r"^\s*if (typing\.)?TYPE_CHECKING:",
 ]
 
 # The default partial branch regexes, to be modified by the user.
@@ -160,10 +164,11 @@ DEFAULT_PARTIAL = [
 
 # The default partial branch regexes, based on Python semantics.
 # These are any Python branching constructs that can't actually execute all
-# their branches.
+# their branches.  These match only at the start of the statement, so that a
+# comment or string mentioning a constant test doesn't excuse a real branch.
 DEFAULT_PARTIAL_ALWAYS = [
-    "while (True|1|False|0):",
-    "if (True|1|False|0):",
+    r"^\s*while (True|1|False|0):",
+    r"^\s*if (True|1|False|0):",
 ]
 
 
@@ -263,27 +268,31 @@ class CoverageConfig(TConfigurable, TPluginConfig):
         # Options for plugins
         self.plugin_options: dict[str, TConfigSectionOut] = {}
 
-    MUST_BE_LIST = {
-        "debug",
-        "concurrency",
-        "plugins",
-        "report_omit",
-        "report_include",
-        "run_omit",
-        "run_include",
-        "patch",
-    }
+    MUST_BE_LIST = frozenset(
+        (
+            "debug",
+            "concurrency",
+            "plugins",
+            "report_omit",
+            "report_include",
+            "run_omit",
+            "run_include",
+            "patch",
+        )
+    )
 
     # File paths to make absolute during serialization.
     # The pairs are (config_key, must_exist).
-    SERIALIZE_ABSPATH = {
-        ("data_file", False),
-        ("debug_file", False),
-        # `source` can be directories or modules, so don't abspath it if it
-        # doesn't exist.
-        ("source", True),
-        ("source_dirs", False),
-    }
+    SERIALIZE_ABSPATH = frozenset(
+        (
+            ("data_file", False),
+            ("debug_file", False),
+            # `source` can be directories or modules, so don't abspath it if it
+            # doesn't exist.
+            ("source", True),
+            ("source_dirs", False),
+        )
+    )
 
     def from_args(self, **kwargs: TConfigValueIn) -> None:
         """Read config values from `kwargs`."""
@@ -317,7 +326,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
 
         try:
             files_read = cp.read(filename)
-        except (configparser.Error, TomlDecodeError) as err:
+        except (configparser.Error, TOMLDecodeError) as err:
             raise ConfigError(f"Couldn't read config file {filename}: {err}") from err
         if not files_read:
             return False
@@ -344,18 +353,17 @@ class CoverageConfig(TConfigurable, TPluginConfig):
             if real_section:
                 for unknown in set(cp.options(section)) - options:
                     warn(
-                        "Unrecognized option '[{}] {}=' in config file {}".format(
-                            real_section,
-                            unknown,
-                            filename,
-                        ),
+                        f"Unrecognized option '[{real_section}] {unknown}=' in config file {filename}",
                     )
 
         # [paths] is special
         if cp.has_section("paths"):
-            for option in cp.options("paths"):
-                self.paths[option] = cp.getlist("paths", option)
-                any_set = True
+            try:
+                for option in cp.options("paths"):
+                    self.paths[option] = cp.getlist("paths", option)
+                    any_set = True
+            except ValueError as err:
+                raise ConfigError(f"Couldn't read config file {filename}: {err}") from err
 
         # plugins can have options
         for plugin in self.plugins:
@@ -391,9 +399,9 @@ class CoverageConfig(TConfigurable, TPluginConfig):
     }
 
     # Mutually exclusive concurrency settings.
-    LIGHT_THREADS = {"greenlet", "eventlet", "gevent"}
+    LIGHT_THREADS = frozenset(("greenlet", "eventlet", "gevent"))
 
-    CONFIG_FILE_OPTIONS = [
+    CONFIG_FILE_OPTIONS = (
         # These are *args for _set_attr_from_config_option:
         #   (attr, where, type_="")
         #
@@ -466,7 +474,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
         # [lcov]
         ("lcov_output", "lcov:output", "file"),
         ("lcov_line_checksums", "lcov:line_checksums", "boolean"),
-    ]
+    )
 
     def _set_attr_from_config_option(
         self,

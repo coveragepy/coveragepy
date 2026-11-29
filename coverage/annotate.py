@@ -3,6 +3,8 @@
 
 """Source file annotation for coverage.py."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import os
@@ -74,10 +76,14 @@ class AnnotateReporter:
         excluded = sorted(analysis.excluded)
 
         if self.directory:
-            ensure_dir(self.directory)
-            dest_file = os.path.join(self.directory, flat_rootname(fr.relative_filename()))
-            assert dest_file.endswith("_py")
-            dest_file = dest_file[:-3] + ".py"
+            ensure_dir(self.directory, "annotated files")
+            rel_fname = fr.relative_filename()
+            dest_file = os.path.join(self.directory, flat_rootname(rel_fname))
+            # flat_rootname turned the dot of the extension into an underscore.
+            # Put the original extension back, whatever it is: .py, .pyw, or
+            # something a plugin measures.
+            ext = os.path.splitext(rel_fname)[1]
+            dest_file = dest_file[: len(dest_file) - len(ext)] + ext
         else:
             dest_file = fr.filename
         dest_file += ",cover"

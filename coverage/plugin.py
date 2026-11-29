@@ -2,7 +2,7 @@
 # For details: https://github.com/coveragepy/coveragepy/blob/main/NOTICE.txt
 
 """
-.. versionadded:: 4.0
+.. version-added:: 4.0
 
 Plug-in interfaces for coverage.py.
 
@@ -76,7 +76,7 @@ register your file tracer.
 Configurers
 ===========
 
-.. versionadded:: 4.5
+.. version-added:: 4.5
 
 Configurers modify the configuration of coverage.py during start-up.
 Configurers implement the :meth:`~coverage.CoveragePlugin.configure` method to
@@ -91,7 +91,7 @@ register your configurer.
 Dynamic Context Switchers
 =========================
 
-.. versionadded:: 5.0
+.. version-added:: 5.0
 
 Dynamic context switcher plugins implement the
 :meth:`~coverage.CoveragePlugin.dynamic_context` method to dynamically compute
@@ -130,6 +130,18 @@ class CoveragePlugin:
 
     _coverage_plugin_name: str
     _coverage_enabled: bool
+
+    def is_enabled(self) -> bool:
+        """Whether this registered plug-in is currently enabled.
+
+        Use this on plug-ins returned by :meth:`~coverage.Coverage.get_plugins`.
+        A plug-in can be disabled if it raises an exception during measurement,
+        or if the measurement core does not support it.
+
+        .. version-added:: 7.18
+
+        """
+        return self._coverage_enabled
 
     def file_tracer(self, filename: str) -> FileTracer | None:  # pylint: disable=unused-argument
         """Get a :class:`FileTracer` object for a file.
@@ -237,7 +249,6 @@ class CoveragePlugin:
         methods on the `config` object.
 
         """
-        pass
 
     def sys_info(self) -> Iterable[tuple[str, Any]]:
         """Get a list of information useful for debugging.
@@ -607,7 +618,7 @@ class FileReporter(CoveragePluginBase):
         """
         return []
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         return isinstance(other, FileReporter) and self.filename == other.filename
 
     def __lt__(self, other: Any) -> bool:

@@ -3,18 +3,22 @@
 
 """HTML reporting for coverage.py."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import collections
 import dataclasses
 import datetime
 import functools
+import itertools
 import json
 import os
 import re
 import string
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from html import escape
 from typing import TYPE_CHECKING, Any
 
 import coverage
@@ -274,12 +278,12 @@ class HtmlReporter:
 
     # These files will be copied from the htmlfiles directory to the output
     # directory.
-    STATIC_FILES = [
+    STATIC_FILES = (
         "style.css",
         "coverage_html.js",
         "keybd_closed.png",
         "favicon_32.png",
-    ]
+    )
 
     def __init__(self, cov: Coverage) -> None:
         self.coverage = cov
@@ -382,7 +386,7 @@ class HtmlReporter:
         self.make_local_static_report_files()
 
         if files_to_report:
-            for ftr1, ftr2 in zip(files_to_report[:-1], files_to_report[1:]):
+            for ftr1, ftr2 in itertools.pairwise(files_to_report):
                 ftr1.next_html = ftr2.html_filename
                 ftr2.prev_html = ftr1.html_filename
             files_to_report[0].prev_html = "index.html"
@@ -412,7 +416,7 @@ class HtmlReporter:
 
     def make_directory(self) -> None:
         """Make sure our htmlcov directory exists."""
-        ensure_dir(self.directory)
+        ensure_dir(self.directory, "HTML report")
         if not os.listdir(self.directory):
             self.directory_was_empty = True
 
@@ -473,7 +477,7 @@ class HtmlReporter:
 
         """
         # Find out if the page on disk is already correct.
-        if self.incr.can_skip_file(self.data, ftr.fr, ftr.rootname):
+        if self.incr.can_skip_file(self.data, ftr, self.config.show_contexts):
             self.index_pages["file"].summaries.append(self.incr.index_info(ftr.rootname))
             return
 
@@ -483,9 +487,18 @@ class HtmlReporter:
         contexts = collections.Counter(c for cline in file_data.lines for c in cline.contexts)
         context_codes = {y: i for (i, y) in enumerate(x[0] for x in contexts.most_common())}
         if context_codes:
-            contexts_json = json.dumps(
-                {encode_int(v): k for (k, v) in context_codes.items()},
-                indent=2,
+            # This JSON is dropped straight into an inline <script> element, so
+            # the HTML-significant characters have to be escaped as \uXXXX to keep
+            # a context label like "</script>" from closing the element early.
+            # The escapes are still valid JSON, so the parsed values are unchanged.
+            contexts_json = (
+                json.dumps(
+                    {encode_int(v): k for (k, v) in context_codes.items()},
+                    indent=2,
+                )
+                .replace("<", r"\u003c")
+                .replace(">", r"\u003e")
+                .replace("&", r"\u0026")
             )
         else:
             contexts_json = None
@@ -552,7 +565,7 @@ class HtmlReporter:
         # Save this file's information for the index page.
         index_info = IndexItem(
             url=ftr.html_filename,
-            file=escape(ftr.fr.relative_filename()),
+            file=ftr.fr.relative_filename(),
             nums=ftr.analysis.numbers,
         )
         self.index_pages["file"].summaries.append(index_info)
@@ -602,7 +615,7 @@ class HtmlReporter:
                     page_data.summaries.append(
                         IndexItem(
                             url=f"{ftr.html_filename}#t{region.start}",
-                            file=escape(ftr.fr.relative_filename()),
+                            file=ftr.fr.relative_filename(),
                             description=(
                                 f"<data value='{escape(sorting_name)}'>"
                                 + escape(region.name)
@@ -617,7 +630,7 @@ class HtmlReporter:
                     page_data.summaries.append(
                         IndexItem(
                             url=ftr.html_filename,
-                            file=escape(ftr.fr.relative_filename()),
+                            file=ftr.fr.relative_filename(),
                             description=(
                                 "<data value=''>"
                                 + f"<span class='no-noun'>(no {escape(noun)})</span>"
@@ -803,22 +816,33 @@ class IncrementalChecker:
             self._reset()
             self.globals = these_globals
 
-    def can_skip_file(self, data: CoverageData, fr: FileReporter, rootname: str) -> bool:
+    def can_skip_file(
+        self,
+        data: CoverageData,
+        ftr: FileToReport,
+        show_contexts: bool = False,
+    ) -> bool:
         """Can we skip reporting this file?
 
-        `data` is a CoverageData object, `fr` is a `FileReporter`, and
-        `rootname` is the name being used for the file.
+        `data` is a CoverageData object, and `ftr` is the `FileToReport`.
+        If `show_contexts` is true, the contexts are part of the page too.
 
         Returns True if the HTML page is fine as-is, False if we need to recreate
         the HTML page.
 
         """
         h = Hasher()
-        h.update(fr.source().encode("utf-8"))
-        add_data_to_hash(data, fr.filename, h)
+        h.update(ftr.fr.source().encode("utf-8"))
+        add_data_to_hash(data, ftr.fr.filename, h)
+        if show_contexts:
+            contexts = data.contexts_by_lineno(ftr.fr.filename)
+            h.update({lineno: sorted(ctxs) for lineno, ctxs in contexts.items()})
+        # The page links to the previous and next pages.
+        h.update(ftr.prev_html)
+        h.update(ftr.next_html)
         this_hash = h.hexdigest()
 
-        file_info = self.files.setdefault(rootname, FileInfo())
+        file_info = self.files.setdefault(ftr.rootname, FileInfo())
 
         if this_hash == file_info.hash:
             # Nothing has changed to require the file to be reported again.
@@ -840,19 +864,10 @@ class IncrementalChecker:
 # Helpers for templates and generating HTML
 
 
-def escape(t: str) -> str:
-    """HTML-escape the text in `t`.
-
-    This is only suitable for HTML text, not attributes.
-
-    """
-    # Convert HTML special chars into HTML entities.
-    return t.replace("&", "&amp;").replace("<", "&lt;")
-
-
 def pair(ratio: tuple[int, int]) -> str:
     """Format a pair of numbers so JavaScript can read them in an attribute."""
-    return "{} {}".format(*ratio)
+    num, den = ratio
+    return f"{num} {den}"
 
 
 def pretty_file(filename: str) -> str:

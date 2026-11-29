@@ -52,6 +52,27 @@ Can't combine (branch or statement) coverage data with (statement or branch) dat
   incompatible.  You'll need to ensure that all of your data files are
   collected with the same settings.
 
+  The message names two data files: the first one that doesn't match the data
+  already combined, and the data file it is combined into.  It says which of
+  them measured branch coverage.  ``coverage debug data`` shows more.  For each
+  data file, ``has_arcs`` is true if the file has branch data.  The source
+  files a data file measured can tell you which process wrote it.
+
+  If a process wrote the wrong kind of data, it didn't use the :ref:`[run]
+  branch <config_run_branch>` setting you intended.  Common causes are:
+
+  - The process ran in a different directory, so it didn't find your
+    configuration file.  Set the ``COVERAGE_RCFILE`` environment variable to
+    the absolute path of the file to use it everywhere.  For subprocesses, the
+    :ref:`[run] patch = subprocess <config_run_patch>` setting passes your
+    configuration along.
+
+  - The data file was left over from an earlier run that used a different
+    setting.  Delete old data files before measuring again.
+
+  - ``--branch`` was used on the command line for some runs but not others.
+    Put the setting in your configuration file instead.
+
 
 .. _cmd_warnings:
 .. _warnings:
@@ -123,6 +144,13 @@ Already imported a file that will be measured: XXX (already-imported)
   are meant to focus measurement on a particular part of your source code, so
   ``--include`` is ignored in favor of ``--source``.
 
+.. _warning_source_glob_no_match:
+
+Source glob pattern XXX matched no files or directories (source-glob-no-match)
+  A ``--source`` value contained glob wildcards, but the pattern matched
+  nothing on the file system.  Check the pattern for typos, and that it is
+  written relative to the directory coverage.py is running in.
+
 .. _warning_dynamic_conflict:
 
 Conflicting dynamic contexts (dynamic-conflict)
@@ -141,7 +169,7 @@ Couldn't import C tracer (no-ctracer)
 .. _warning_no_sysmon:
 
 Can't use core=sysmon: sys.monitoring isn't available in this version, using default core (no-sysmon)
-  You requested to the sys.monitoring measurement core, but are running on
+  You requested the sys.monitoring measurement core, but are running on
   Python 3.11 or lower where it isn't available.  A default core will be used
   instead.
 
@@ -155,9 +183,16 @@ Can't use core=sysmon: it doesn't yet support dynamic contexts, using default co
   instead.
 
 Can't use core=sysmon: it doesn't support concurrency=ZZZ, using default core (no-sysmon)
-  Your requested the sys.monitoring measurement core and also a particular
+  You requested the sys.monitoring measurement core and also a particular
   concurrency setting, but that combination isn't supported.  A default core
   will be used instead.
+
+.. _warning_no_sysmon_context:
+
+Dynamic contexts aren't supported with core=sysmon; context data may be incomplete (no-sysmon-context)
+  You are using the sys.monitoring measurement core, and are changing the
+  dynamic context. Those two features are incompatible. Context data will be
+  lost. Change your configuration to use the ctrace core.
 
 
 Disabling warnings

@@ -77,29 +77,6 @@ def sys_modules_saved() -> Iterator[None]:
         saver.restore()
 
 
-def import_third_party(modname: str) -> tuple[ModuleType, bool]:
-    """Import a third-party module we need, but might not be installed.
-
-    This also cleans out the module after the import, so that coverage won't
-    appear to have imported it.  This lets the third party use coverage for
-    their own tests.
-
-    Arguments:
-        modname (str): the name of the module to import.
-
-    Returns:
-        The imported module, and a boolean indicating if the module could be imported.
-
-    If the boolean is False, the module returned is not the one you want: don't use it.
-
-    """
-    with sys_modules_saved():
-        try:
-            return importlib.import_module(modname), True
-        except ImportError:
-            return sys, False
-
-
 def nice_pair(pair: TArc) -> str:
     """Make a nice string representation of a pair of numbers.
 
@@ -140,18 +117,30 @@ def file_be_gone(path: str) -> None:
             raise
 
 
-def ensure_dir(directory: str) -> None:
+def ensure_dir(directory: str, purpose: str) -> None:
     """Make sure the directory exists.
+
+    `purpose` describes what the directory is for, to use in an error message
+    if the directory can't be created.
 
     If `directory` is None or empty, do nothing.
     """
     if directory:
-        os.makedirs(directory, exist_ok=True)
+        try:
+            os.makedirs(directory, exist_ok=True)
+        except OSError as err:
+            raise CoverageException(
+                f"Couldn't create directory {os.path.abspath(directory)!r} for {purpose}: {err}"
+            ) from err
 
 
-def ensure_dir_for_file(path: str) -> None:
-    """Make sure the directory for the path exists."""
-    ensure_dir(os.path.dirname(path))
+def ensure_dir_for_file(path: str, purpose: str) -> None:
+    """Make sure the directory for the file `path` exists.
+
+    `purpose` describes what the file is, to use in an error message if the
+    directory can't be created.
+    """
+    ensure_dir(os.path.dirname(path), f"{purpose} {os.path.abspath(path)!r}")
 
 
 class Hasher:
@@ -285,6 +274,14 @@ def substitute_variables(text: str, variables: Mapping[str, str]) -> str:
     return text
 
 
+T = TypeVar("T")
+
+
+def first(it: Iterable[T]) -> T:
+    """Return the first value from an iterable."""
+    return next(iter(it))
+
+
 def format_local_datetime(dt: datetime.datetime) -> str:
     """Return a string with local timezone representing the date."""
     return dt.astimezone().strftime("%Y-%m-%d %H:%M %z")
@@ -314,20 +311,16 @@ def import_local_file(modname: str, modfile: str | None = None) -> ModuleType:
 def _human_key(s: str) -> tuple[list[str | int], str]:
     """Turn a string into a list of string and number chunks.
 
-    "z23a" -> (["z", 23, "a"], "z23a")
+    "z23a" -> (["z", 35, "a"], "z23a")
 
-    The original string is appended as a last value to ensure the
-    key is unique enough so that "x1y" and "x001y" can be distinguished.
+    Runs of digits are converted using base 16 because it has no digit limit,
+    and the numbers will sort the same as if they were interpreted as base 10.
+    The original string is appended as a last value to ensure the key is unique
+    enough so that "x1y" and "x001y" can be distinguished.
     """
-
-    def tryint(s: str) -> str | int:
-        """If `s` is a number, return an int, else `s` unchanged."""
-        try:
-            return int(s)
-        except ValueError:
-            return s
-
-    return ([tryint(c) for c in re.split(r"(\d+)", s)], s)
+    parts = re.split(r"(\d+)", s)
+    split_key = [(int(p, base=16) if i % 2 else p) for i, p in enumerate(parts)]
+    return (split_key, s)
 
 
 def human_sorted(strings: Iterable[str]) -> list[str]:
@@ -368,6 +361,21 @@ def plural(n: int, thing: str = "", things: str = "") -> str:
     else:
         noun = things or (thing + "s")
     return f"{n} {noun}"
+
+
+def neutralize_control(text: str) -> str:
+    """Make `text` safe to put in a report.
+
+    File names (and plugin names read from a data file) can contain control
+    characters: they are legal in a POSIX path but unsafe in our output.  In a
+    terminal they act as escape sequences (SGR colors, OSC title/clipboard
+    sequences, cursor moves to forge output); in XML 1.0 they make the document
+    non-well-formed.  Replace anything non-printable and leave ordinary text, so
+    valid names are unchanged.
+    """
+    if text.isprintable():
+        return text
+    return "".join(ch if ch.isprintable() else "?" for ch in text)
 
 
 def stdout_link(text: str, url: str) -> str:

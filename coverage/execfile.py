@@ -91,8 +91,7 @@ class PyRunner:
         This needs to happen before any importing, and without importing anything.
         """
         path0: str | None
-        if getattr(sys.flags, "safe_path", False):
-            # See https://docs.python.org/3/using/cmdline.html#cmdoption-P
+        if sys.flags.safe_path or sys.flags.isolated:
             path0 = None
         elif self.as_module:
             path0 = os.getcwd()
@@ -109,7 +108,7 @@ class PyRunner:
             # sys.path[0] with the directory of the file we're running, or the
             # current directory when running modules.  If it isn't so, then we
             # don't know what's going on, and just leave it alone.
-            top_file = inspect.stack()[-1][0].f_code.co_filename
+            top_file = inspect.stack()[-1].frame.f_code.co_filename
             sys_path_0_abs = os.path.abspath(sys.path[0])
             top_file_dir_abs = os.path.abspath(os.path.dirname(top_file))
             sys_path_0_abs = canonical_filename(sys_path_0_abs)
@@ -140,6 +139,7 @@ class PyRunner:
             if self.spec is not None:
                 self.modulename = self.spec.name
             self.loader = DummyLoader(self.modulename)
+            self.spec.loader = self.loader  # type: ignore[assignment]
             assert pathname is not None
             self.pathname = os.path.abspath(pathname)
             self.args[0] = self.arg0 = self.pathname
@@ -157,12 +157,17 @@ class PyRunner:
             else:
                 raise NoSource(f"Can't find '__main__' module in '{self.arg0}'")
 
-            # Make a spec. I don't know if this is the right way to do it.
             try_filename = python_reported_file(try_filename)
-            self.spec = importlib.machinery.ModuleSpec("__main__", None, origin=try_filename)
-            self.spec.has_location = True
             self.package = ""
             self.loader = DummyLoader("__main__")
+
+            # Make a spec. I don't know if this is the right way to do it.
+            self.spec = importlib.machinery.ModuleSpec(
+                "__main__",
+                self.loader,  # type: ignore[arg-type]
+                origin=try_filename,
+            )
+            self.spec.has_location = True
         else:
             self.loader = DummyLoader("__main__")
 

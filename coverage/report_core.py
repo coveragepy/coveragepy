@@ -3,6 +3,8 @@
 
 """Reporter foundation for coverage.py."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import sys
@@ -27,6 +29,7 @@ class Reporter(Protocol):
 
     def report(self, morfs: TMorfs, outfile: IO[str]) -> float:
         """Generate a report of `morfs`, written to `outfile`."""
+        ...
 
 
 def render_report(
@@ -50,7 +53,7 @@ def render_report(
         # Ensure that the output directory is created; done here because this
         # report pre-opens the output file.  HtmlReporter does this on its own
         # because its task is more complex, being multiple files.
-        ensure_dir_for_file(output_path)
+        ensure_dir_for_file(output_path, reporter.report_type)
         outfile = open(output_path, "w", encoding="utf-8")
         file_to_close = outfile
         delete_file = True
@@ -93,9 +96,15 @@ def get_analysis_to_report(
     if not fr_morfs:
         raise NoDataError("No data to report.")
 
-    for fr, morf in sorted(fr_morfs):
+    # fr_morfs is a complete list of all files. FileReporters start very small,
+    # but when you use one, it becomes large. We don't want to hold onto them
+    # longer than we need to, so instead of a for loop, we'll pop and discard
+    # the file reporters as we go.
+    fr_morfs.sort(reverse=True)
+    while fr_morfs:
+        fr, morf = fr_morfs.pop()
         try:
-            analysis = coverage._analyze(morf)
+            analysis = coverage._analyze(morf, file_reporter=fr)
         except NotPython:
             # Only report errors for .py files, and only if we didn't
             # explicitly suppress those errors.

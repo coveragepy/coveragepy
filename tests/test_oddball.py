@@ -5,10 +5,8 @@
 
 from __future__ import annotations
 
-import os.path
 import re
 import sys
-import warnings
 
 import pytest
 
@@ -17,7 +15,6 @@ from coverage import env
 from coverage.data import sorted_lines
 from coverage.files import abs_file
 from coverage.misc import import_local_file
-
 from tests import osinfo, testenv
 from tests.coveragetest import CoverageTest
 from tests.helpers import swallow_warnings
@@ -221,7 +218,7 @@ class MemoryLeakTest(CoverageTest):
                 fails += 1  # pragma: only failure
 
         if fails > 8:
-            pytest.fail("RAM grew by %d" % (ram_growth))  # pragma: only failure
+            pytest.fail(f"RAM grew by {ram_growth}")  # pragma: only failure
 
     @pytest.mark.skipif(
         not testenv.C_TRACER,
@@ -252,6 +249,177 @@ class MemoryLeakTest(CoverageTest):
 
 class MemoryFumblingTest(CoverageTest):
     """Test that we properly manage the None refcount."""
+
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has refcounting issues")
+    def test_miscounting_none(self) -> None:
+        self.make_file(
+            "nones.py",
+            """\
+            import sys
+
+            def f(): ...
+
+            n1 = sys.getrefcount(None)
+            for _ in range(100):
+                f()
+            n2 = sys.getrefcount(None)
+            print(f"None count diff: {n2-n1}")
+            """,
+        )
+        out = self.run_command("coverage run nones.py")
+        assert out == "None count diff: 0\n"
+
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has refcounting issues")
+    def test_ctracer_releases_trace_arcs(self) -> None:
+        # CTracer is only sometimes importable when pylint runs.
+        # pylint: disable=import-error, no-name-in-module, useless-suppression
+        from coverage.tracer import CTracer
+
+        trace_arcs = object()
+        before = sys.getrefcount(trace_arcs)
+        for _ in range(100):
+            tracer = CTracer()
+            tracer.trace_arcs = trace_arcs
+            del tracer
+        assert sys.getrefcount(trace_arcs) == before
+
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has refcounting issues")
+    def test_cfiledisposition_frees_memory(self) -> None:
+        import tracemalloc  # PyPy doesn't have tracemalloc.
+
+        # CTracer is only sometimes importable when pylint runs.
+        # pylint: disable=import-error, no-name-in-module, useless-suppression
+        from coverage.tracer import CFileDisposition
+
+        tracemalloc.start()
+        try:
+            before, _ = tracemalloc.get_traced_memory()
+            for _ in range(1000):
+                CFileDisposition()
+            after, _ = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        # 1000 leaked objects would be at least 72K.
+        assert after - before < 10_000
+
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has this issue")
+    def test_ctracer_unlocks_without_pending_error(self) -> None:
+        # unlock_data used to be called with the error still set, so Python
+        # replaced the real error with a SystemError.
+        self.make_file(
+            "bad_key.py",
+            """\
+            import sys
+            from coverage.tracer import CTracer, CFileDisposition
+
+            class BadKey(str):
+                def __hash__(self):
+                    raise ValueError("can't hash BadKey")
+
+            disp = CFileDisposition()
+            disp.original_filename = disp.canonical_filename = __file__
+            disp.source_filename = BadKey(__file__)
+            disp.trace = True
+            disp.reason = ""
+            disp.file_tracer = None
+            disp.has_dynamic_filename = False
+
+            tracer = CTracer()
+            tracer.data = {}
+            tracer.should_trace_cache = {__file__: disp}
+            tracer.trace_arcs = False
+            tracer.should_trace = None
+            tracer.concur_id_func = None
+            tracer.should_start_context = None
+            tracer.lock_data = lambda: None
+            tracer.unlock_data = lambda: None
+
+            def f():
+                pass
+
+            sys.settrace(tracer.start())
+            try:
+                f()
+            except Exception as exc:
+                print(f"{type(exc).__name__}: {exc}")
+            finally:
+                tracer.stop()
+                sys.settrace(None)
+            """,
+        )
+        out = self.run_command("python bad_key.py")
+        assert out == "ValueError: can't hash BadKey\n"
+
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has this issue")
+    def test_ctracer_failed_call_records_nothing(self) -> None:
+        # A call event that failed after pushing its data stack slot left the
+        # previous frame's file data there, so the frame's return event
+        # recorded arcs into the wrong file.
+        # https://github.com/coveragepy/coveragepy/issues/2385
+        #
+        # This happens for real when a not-yet-seen file is called near the
+        # recursion limit: should_trace is invoked from handle_call after the
+        # push, RecursionError is raised, and the caller catches it.  The test
+        # uses setrecursionlimit only to put the process in that state
+        # deterministically.
+        self.make_file("a_mod.py", "def f():\n    x = 1\n    return x\n")
+        self.make_file("b_mod.py", "# padding\n" * 9 + "def g():\n    return 2\n")
+        self.make_file(
+            "failed_call.py",
+            """\
+            import sys
+            import a_mod
+            import b_mod
+            import coverage
+
+            def descend(left):
+                if left:
+                    return descend(left - 1)
+                depth = 0
+                frame = sys._getframe()
+                while frame is not None:
+                    depth += 1
+                    frame = frame.f_back
+                # Record a_mod at this depth, then fail in should_trace for b_mod.
+                a_mod.f()
+                old_limit = sys.getrecursionlimit()
+                caught = False
+                try:
+                    for slack in range(1, 40):
+                        try:
+                            sys.setrecursionlimit(depth + slack)
+                        except RecursionError:
+                            sys.setrecursionlimit(old_limit)
+                            continue
+                        try:
+                            b_mod.g()
+                        except RecursionError:
+                            caught = True
+                            break
+                        else:
+                            break
+                        finally:
+                            sys.setrecursionlimit(old_limit)
+                finally:
+                    sys.setrecursionlimit(old_limit)
+                return caught
+
+            cov = coverage.Coverage(branch=True, source=["."], data_file=None)
+            cov.start()
+            try:
+                a_mod.f()
+                caught = descend(20)
+            finally:
+                cov.stop()
+
+            data = cov.get_data()
+            a_file = next(f for f in data.measured_files() if f.endswith("a_mod.py"))
+            print("caught RecursionError" if caught else "no RecursionError")
+            print(sorted(data.arcs(a_file) or []))
+            """,
+        )
+        out = self.run_command("python failed_call.py")
+        assert out == "caught RecursionError\n[(-1, 2), (2, 3), (3, -1)]\n"
 
     @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has refcounting issues")
     def test_dropping_none(self) -> None:  # pragma: not covered
@@ -512,11 +680,7 @@ class DoctestTest(CoverageTest):
             ''',
         )
         cov = coverage.Coverage()
-        with warnings.catch_warnings():
-            # Doctest calls pdb which opens ~/.pdbrc without an encoding argument,
-            # but we don't care. PYVERSIONS: this was needed for 3.10 only.
-            warnings.filterwarnings("ignore", r".*'encoding' argument not specified.*")
-            self.start_import_stop(cov, "the_doctest")
+        self.start_import_stop(cov, "the_doctest")
         data = cov.get_data()
         assert len(data.measured_files()) == 1
         lines = sorted_lines(data, data.measured_files().pop())
@@ -691,7 +855,7 @@ class ExecTest(CoverageTest):
         self.start_import_stop(cov, "bug891")
         # Saving would fail trying to encode \udcff.py
         cov.save()
-        files = [os.path.basename(f) for f in cov.get_data().measured_files()]
+        files = self.get_measured_filenames(cov.get_data())
         assert "bug891.py" in files
 
 

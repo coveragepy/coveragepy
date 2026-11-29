@@ -3,6 +3,8 @@
 
 """LCOV reporting for coverage.py."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import base64
@@ -17,6 +19,19 @@ from coverage.types import TMorfs
 
 if TYPE_CHECKING:
     from coverage import Coverage
+
+
+def lcov_field(text: str) -> str:
+    """Make `text` safe to write as a field in a single LCOV record.
+
+    LCOV records are newline-delimited and the format has no escaping, so a
+    value carrying a newline (a legal character in a POSIX file name) would
+    spill into fabricated records. Replace any control characters, which can't
+    appear in a valid one-line field, and leave printable text untouched.
+    """
+    if text.isprintable():
+        return text
+    return "".join(ch if ch.isprintable() else "?" for ch in text)
 
 
 def line_hash(line: str) -> str:
@@ -66,14 +81,12 @@ def lcov_functions(
     # where, for whatever reason, when collecting data in --branch mode,
     # top-level functions have an empty lines array.  Instead we just don't
     # emit function records for those.
-
-    # suppressions because of https://github.com/pylint-dev/pylint/issues/9923
+    #
+    # We ignore the `region.start` here because lcov 2.4+ consider a file
+    # "inconsistent" if the line data says any line (including the
+    # signature) is hit but the function data says it wasn't.
     functions = [
-        (
-            min(region.start, min(region.lines)),  # pylint: disable=nested-min-max
-            max(region.start, max(region.lines)),  # pylint: disable=nested-min-max
-            region,
-        )
+        (min(region.lines), max(region.lines), region)
         for region in fr.code_regions()
         if region.kind == "function" and region.lines
     ]
@@ -84,18 +97,29 @@ def lcov_functions(
     narrower.add_regions(r.lines for _, _, r in functions)
 
     functions.sort()
+    functions_found = 0
     functions_hit = 0
+    function_names: set[str] = set()
     for first_line, last_line, region in functions:
         # A function counts as having been executed if any of it has been
         # executed.
         analysis = narrower.narrow(region.lines)
+        if analysis.numbers.n_statements == 0:
+            continue
+
+        functions_found += 1
         hit = int(analysis.numbers.n_executed > 0)
         functions_hit += hit
 
-        outfile.write(f"FN:{first_line},{last_line},{region.name}\n")
-        outfile.write(f"FNDA:{hit},{region.name}\n")
+        name = lcov_field(region.name)
+        if name in function_names:
+            name += f"@{region.start}"
+        else:
+            function_names.add(name)
+        outfile.write(f"FN:{first_line},{last_line},{name}\n")
+        outfile.write(f"FNDA:{hit},{name}\n")
 
-    outfile.write(f"FNF:{len(functions)}\n")
+    outfile.write(f"FNF:{functions_found}\n")
     outfile.write(f"FNH:{functions_hit}\n")
 
 
@@ -140,7 +164,7 @@ def lcov_arcs(
         destinations.sort(key=lambda d: (d[0] < 0, d))
 
         for dst, hit in destinations:
-            branch = fr.arc_description(line, dst)
+            branch = lcov_field(fr.arc_description(line, dst))
             outfile.write(f"BRDA:{line},0,{branch},{hit}\n")
 
     # Summary of the branch coverage.
@@ -169,7 +193,7 @@ class LcovReporter:
         outfile is the file object to write the file into.
         """
 
-        self.coverage.get_data()
+        self.coverage.get_data().set_query_contexts(self.coverage.config.report_contexts)
         outfile = outfile or sys.stdout
 
         # ensure file records are sorted by the _relative_ filename, not the full path
@@ -202,7 +226,7 @@ class LcovReporter:
             if self.config.skip_empty:
                 return
 
-        outfile.write(f"SF:{rel_fname}\n")
+        outfile.write(f"SF:{lcov_field(rel_fname)}\n")
 
         lines = sorted(analysis.statements)
         if self.config.lcov_line_checksums:

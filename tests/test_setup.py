@@ -6,14 +6,12 @@
 from __future__ import annotations
 
 import sys
-
 from typing import cast
 
 import pytest
 
 import coverage
 from coverage import env
-
 from tests.coveragetest import CoverageTest
 
 
@@ -51,8 +49,11 @@ class SetupPyTest(CoverageTest):
         classifiers = cast(list[str], setup_args["classifiers"])
         assert len(classifiers) > 7
         assert classifiers[0].startswith("Development Status ::")
-        assert "Programming Language :: Python :: %d" % sys.version_info[:1] in classifiers
-        assert "Programming Language :: Python :: %d.%d" % sys.version_info[:2] in classifiers
+        py_major, py_minor = sys.version_info[:2]
+        assert f"Programming Language :: Python :: {py_major}" in classifiers
+        assert f"Programming Language :: Python :: {py_major}.{py_minor}" in classifiers
+
+        assert setup_args["license_files"] == ["LICENSE.txt", "NOTICE.txt"]
 
         long_description = cast(str, setup_args["long_description"]).splitlines()
         assert len(long_description) > 7

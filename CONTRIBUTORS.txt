@@ -106,6 +106,7 @@ Holger Krekel
 Hugo van Kemenade
 Ian Moore
 Ilia Meerovich
+Ilia Sorokin
 Imri Goldberg
 Ionel Cristian Mărieș
 Ivan Ciuvalschii
@@ -122,6 +123,7 @@ Jeremy Fleischman
 Jerin Peter George
 Jessamyn Smith
 Jianrong Zhao
+Jisang Han
 Joanna Ejzel
 Joe Doherty
 Joe Jevnik
@@ -138,6 +140,8 @@ Karthikeyan Singaravelan
 Kassandra Keeton
 Ken Schackart
 Kevin Brown-Silva
+Kevin Deldycke
+Kevin Turcios
 Kjell Braden
 Krystian Kichewko
 Kumar Aditya
@@ -166,6 +170,7 @@ Mariatta
 Marius Gedminas
 Mark van der Wal
 Martin Fuzzey
+Martin Kuntz Jacobsen
 Mathieu Kniewallner
 Matt Bachmann
 Matthew Boehm
@@ -175,6 +180,7 @@ Matthias Schoettle
 Matus Valo
 Max Linke
 Mayank Singhal
+Mengjia Shang
 Michael Bell
 Michael Krebs
 Michał Bultrowicz
@@ -203,12 +209,14 @@ Pablo Carballo
 Pankaj Pandey
 Pankhudi Jain
 Patrick Mezard
+Paul Kehrer
 Paul Timmins
 Pavel Tsialnou
 Peter Baughman
 Peter Ebden
 Peter Portante
 Phebe Polk
+Rajath Mohare
 Reya B
 Ricardo Newbery
 Robert Harris

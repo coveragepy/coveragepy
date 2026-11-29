@@ -6,11 +6,15 @@
 from __future__ import annotations
 
 import math
+import os
 import textwrap
 
-import coverage
+import pytest
 
+import coverage
+from coverage import env
 from tests.coveragetest import CoverageTest
+from tests.helpers import re_lines_text
 
 
 class LcovTest(CoverageTest):
@@ -52,6 +56,20 @@ class LcovTest(CoverageTest):
         with open(filename, encoding="utf-8") as file:
             return file.read()
 
+    def test_report_context_filter(self) -> None:
+        self.make_file("example.py", "a = 1\nb = 2\n")
+        cov = coverage.Coverage()
+        data = cov.get_data()
+        filename = os.path.abspath("example.py")
+        data.set_context("first")
+        data.add_lines({filename: [1]})
+        data.set_context("second")
+        data.add_lines({filename: [2]})
+
+        assert cov.lcov_report(contexts=["^first$"]) == 50.0
+        lines = self.get_lcov_report_content().splitlines()
+        assert [line for line in lines if line.startswith("DA:")] == ["DA:1,1", "DA:2,0"]
+
     def test_lone_file(self) -> None:
         # For a single file with a couple of functions, the lcov should cover
         # the function definitions themselves, but not the returns.
@@ -73,16 +91,16 @@ class LcovTest(CoverageTest):
             DA:5,0
             LF:4
             LH:2
-            FN:1,2,cuboid_volume
+            FN:2,2,cuboid_volume
             FNDA:0,cuboid_volume
-            FN:4,5,IsItTrue
+            FN:5,5,IsItTrue
             FNDA:0,IsItTrue
             FNF:2
             FNH:0
             end_of_record
             """)
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(source=["."])
+        cov = coverage.Coverage()
         self.start_import_stop(cov, "main_file")
         pct = cov.lcov_report()
         assert pct == 50.0
@@ -102,7 +120,7 @@ class LcovTest(CoverageTest):
         )
         self.make_file(".coveragerc", "[lcov]\nline_checksums = true\n")
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(source=["."])
+        cov = coverage.Coverage()
         self.start_import_stop(cov, "main_file")
         pct = cov.lcov_report()
         assert pct == 50.0
@@ -114,9 +132,9 @@ class LcovTest(CoverageTest):
             DA:5,0,LWILTcvARcydjFFyo9qM0A
             LF:4
             LH:2
-            FN:1,2,cuboid_volume
+            FN:2,2,cuboid_volume
             FNDA:0,cuboid_volume
-            FN:4,5,IsItTrue
+            FN:5,5,IsItTrue
             FNDA:0,IsItTrue
             FNF:2
             FNH:0
@@ -125,13 +143,34 @@ class LcovTest(CoverageTest):
         actual_result = self.get_lcov_report_content()
         assert expected_result == actual_result
 
+    @pytest.mark.skipif(env.WINDOWS, reason="Newlines are disallowed in Windows filenames.")
+    def test_newline_in_filename_does_not_inject_records(self) -> None:
+        # A POSIX file name may contain a newline. Written verbatim into the
+        # line-oriented LCOV format it would forge extra records (a fake file,
+        # inflated hit counts), so control characters in a field are replaced.
+        evil = "a\nLH:9999\nSF:injected.py\nend_of_record\nreal.py"
+        self.make_file(evil, "a = 1\nb = 2\n")
+        self.make_data_file(lines={os.path.abspath(evil): [1, 2]})
+        cov = coverage.Coverage()
+        cov.load()
+        cov.lcov_report()
+        expected_result = textwrap.dedent("""\
+            SF:a?LH:9999?SF:injected.py?end_of_record?real.py
+            DA:1,1
+            DA:2,1
+            LF:2
+            LH:2
+            end_of_record
+            """)
+        assert expected_result == self.get_lcov_report_content()
+
     def test_simple_line_coverage_two_files(self) -> None:
         # Test that line coverage is created when coverage is run,
         # and matches the output of the file below.
         self.create_initial_files()
         self.assert_doesnt_exist(".coverage")
         self.make_file(".coveragerc", "[lcov]\noutput = data.lcov\n")
-        cov = coverage.Coverage(source=".")
+        cov = coverage.Coverage()
         self.start_import_stop(cov, "test_file")
         pct = cov.lcov_report()
         assert pct == 50.0
@@ -144,9 +183,9 @@ class LcovTest(CoverageTest):
             DA:5,0
             LF:4
             LH:2
-            FN:1,2,cuboid_volume
+            FN:2,2,cuboid_volume
             FNDA:0,cuboid_volume
-            FN:4,5,IsItTrue
+            FN:5,5,IsItTrue
             FNDA:0,IsItTrue
             FNF:2
             FNH:0
@@ -162,7 +201,7 @@ class LcovTest(CoverageTest):
             DA:9,0
             LF:8
             LH:4
-            FN:5,9,TestCuboid.test_volume
+            FN:6,9,TestCuboid.test_volume
             FNDA:0,TestCuboid.test_volume
             FNF:1
             FNH:0
@@ -184,7 +223,7 @@ class LcovTest(CoverageTest):
             """,
         )
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(branch=True, source=".")
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "main_file")
         pct = cov.lcov_report()
         assert math.isclose(pct, 16.666666666666668)
@@ -197,7 +236,7 @@ class LcovTest(CoverageTest):
             DA:5,0
             LF:4
             LH:1
-            FN:1,5,is_it_x
+            FN:2,5,is_it_x
             FNDA:0,is_it_x
             FNF:1
             FNH:0
@@ -237,7 +276,7 @@ class LcovTest(CoverageTest):
             """,
         )
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(branch=True, source=".")
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "test_file")
         pct = cov.lcov_report()
         assert math.isclose(pct, 41.666666666666664)
@@ -250,7 +289,7 @@ class LcovTest(CoverageTest):
             DA:5,0
             LF:4
             LH:1
-            FN:1,5,is_it_x
+            FN:2,5,is_it_x
             FNDA:0,is_it_x
             FNF:1
             FNH:0
@@ -268,7 +307,7 @@ class LcovTest(CoverageTest):
             DA:7,0
             LF:6
             LH:4
-            FN:5,7,TestIsItX.test_is_it_x
+            FN:6,7,TestIsItX.test_is_it_x
             FNDA:0,TestIsItX.test_is_it_x
             FNF:1
             FNH:0
@@ -292,7 +331,7 @@ class LcovTest(CoverageTest):
             """,
         )
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(branch=True, source=".")
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "main_file")
         pct = cov.lcov_report()
         assert math.isclose(pct, 66.66666666666667)
@@ -319,7 +358,7 @@ class LcovTest(CoverageTest):
         # coverage record.
         self.make_file("__init__.py", "")
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(branch=True, source=".")
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "__init__")
         pct = cov.lcov_report()
         assert pct == 0.0
@@ -338,7 +377,7 @@ class LcovTest(CoverageTest):
         self.make_file("__init__.py", "")
         self.make_file(".coveragerc", "[report]\nskip_empty = True\n")
         self.assert_doesnt_exist(".coverage")
-        cov = coverage.Coverage(branch=True, source=".")
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "__init__")
         pct = cov.lcov_report()
         assert pct == 0.0
@@ -368,7 +407,7 @@ class LcovTest(CoverageTest):
             # line 8
             """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "runme")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -388,6 +427,101 @@ class LcovTest(CoverageTest):
         actual_result = self.get_lcov_report_content()
         assert expected_result == actual_result
 
+    def test_excluded_functions(self) -> None:
+        self.make_file(
+            ".coveragerc",
+            """\
+            [report]
+            exclude_also =
+                @(abc\\.)?abstractmethod
+                raise NotImplementedError
+            """,
+        )
+        self.make_file(
+            "runme.py",
+            """\
+            from abc import ABC, abstractmethod
+
+            class Base(ABC):
+                @abstractmethod
+                def excluded_abstract(self):
+                    raise NotImplementedError
+
+                def covered(self):
+                    return 1
+
+            class Concrete(Base):
+                def excluded_abstract(self):
+                    return 2
+
+            assert Concrete().covered() == 1
+            assert Concrete().excluded_abstract() == 2
+            """,
+        )
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "runme")
+        cov.lcov_report()
+        expected_result = textwrap.dedent("""\
+            SF:runme.py
+            DA:1,1
+            DA:3,1
+            DA:8,1
+            DA:9,1
+            DA:11,1
+            DA:12,1
+            DA:13,1
+            DA:15,1
+            DA:16,1
+            LF:9
+            LH:9
+            FN:9,9,Base.covered
+            FNDA:1,Base.covered
+            FN:13,13,Concrete.excluded_abstract
+            FNDA:1,Concrete.excluded_abstract
+            FNF:2
+            FNH:2
+            end_of_record
+            """)
+        actual_result = self.get_lcov_report_content()
+        assert expected_result == actual_result
+
+    def test_all_functions_excluded(self) -> None:
+        self.make_file(
+            ".coveragerc",
+            """\
+            [report]
+            exclude_also =
+                raise NotImplementedError
+            """,
+        )
+        self.make_file(
+            "runme.py",
+            """\
+            x = 1
+
+            def excluded():
+                raise NotImplementedError
+
+            assert x == 1
+            """,
+        )
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "runme")
+        cov.lcov_report()
+        expected_result = textwrap.dedent("""\
+            SF:runme.py
+            DA:1,1
+            DA:3,1
+            DA:6,1
+            LF:3
+            LH:3
+            FNF:0
+            FNH:0
+            end_of_record
+            """)
+        actual_result = self.get_lcov_report_content()
+        assert expected_result == actual_result
+
     def test_exit_branches(self) -> None:
         self.make_file(
             "runme.py",
@@ -401,7 +535,7 @@ class LcovTest(CoverageTest):
             foo([0])
         """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "runme")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -415,7 +549,7 @@ class LcovTest(CoverageTest):
             DA:7,1
             LF:7
             LH:7
-            FN:1,3,foo
+            FN:2,3,foo
             FNDA:1,foo
             FNF:1
             FNH:1
@@ -441,7 +575,7 @@ class LcovTest(CoverageTest):
             foo([0,-1])
         """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "runme")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -455,7 +589,7 @@ class LcovTest(CoverageTest):
             DA:7,1
             LF:7
             LH:7
-            FN:1,3,foo
+            FN:2,3,foo
             FNDA:1,foo
             FNF:1
             FNH:1
@@ -479,7 +613,7 @@ class LcovTest(CoverageTest):
             foo([0])
         """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "runme")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -491,7 +625,7 @@ class LcovTest(CoverageTest):
             DA:5,1
             LF:5
             LH:4
-            FN:1,3,foo
+            FN:2,3,foo
             FNDA:1,foo
             FNF:1
             FNH:1
@@ -515,7 +649,7 @@ class LcovTest(CoverageTest):
             foo([1,2])
         """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "runme")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -527,7 +661,7 @@ class LcovTest(CoverageTest):
             DA:5,1
             LF:5
             LH:5
-            FN:1,3,foo
+            FN:2,3,foo
             FNDA:1,foo
             FNF:1
             FNH:1
@@ -549,7 +683,7 @@ class LcovTest(CoverageTest):
                     print(f"{a!r} has positives")
         """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "runme")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -559,7 +693,7 @@ class LcovTest(CoverageTest):
             DA:3,0
             LF:3
             LH:1
-            FN:1,3,foo
+            FN:2,3,foo
             FNDA:0,foo
             FNF:1
             FNH:0
@@ -585,7 +719,7 @@ class LcovTest(CoverageTest):
                 pass
         """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "always_raise")
         cov.lcov_report()
         expected_result = textwrap.dedent("""\
@@ -618,7 +752,7 @@ class LcovTest(CoverageTest):
                     print("got here")
             """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "multi")
         cov.lcov_report()
         lcov = self.get_lcov_report_content()
@@ -636,9 +770,55 @@ class LcovTest(CoverageTest):
                 foo()
             """,
         )
-        cov = coverage.Coverage(source=".", branch=True)
+        cov = coverage.Coverage(branch=True)
         self.start_import_stop(cov, "modexit")
         cov.lcov_report()
         lcov = self.get_lcov_report_content()
-        print(lcov)
         assert "BRDA:5,0,exit the module,1" in lcov
+
+    def test_no_duplicate_names(self) -> None:
+        # Multiple functions can have the same name, but newer lcov versions
+        # don't allow duplicated names.
+        self.make_file(
+            "getter_setter.py",
+            """\
+            class C:
+                @property
+                def x(self):
+                    return 4
+
+                @x.setter
+                def x(self, value):
+                    pass
+
+            c = C()
+            c.x = c.x
+
+            for i in range(2):
+                if i:
+                    def maybe():
+                        return 16
+                    maybe()
+                else:
+                    def maybe():
+                        return 20
+                    maybe()
+            """,
+        )
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "getter_setter")
+        cov.lcov_report()
+        expected_result = textwrap.dedent("""\
+            FN:4,4,C.x
+            FNDA:1,C.x
+            FN:8,8,C.x@7
+            FNDA:1,C.x@7
+            FN:16,16,maybe
+            FNDA:1,maybe
+            FN:20,20,maybe@19
+            FNDA:1,maybe@19
+            FNF:4
+            FNH:4
+            """)
+        actual_result = re_lines_text("^FN", self.get_lcov_report_content())
+        assert expected_result == actual_result

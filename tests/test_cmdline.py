@@ -6,12 +6,13 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import os
 import pprint
 import re
+import sqlite3
 import sys
 import textwrap
-
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -22,14 +23,13 @@ import pytest
 import coverage
 import coverage.cmdline
 from coverage import env
-from coverage.control import DEFAULT_DATAFILE
 from coverage.config import CoverageConfig
+from coverage.control import DEFAULT_DATAFILE
 from coverage.exceptions import _ExceptionDuringRun
 from coverage.types import TConfigValueIn, TConfigValueOut
 from coverage.version import __url__
-
 from tests import testenv
-from tests.coveragetest import CoverageTest, OK, ERR, command_line
+from tests.coveragetest import ERR, OK, CoverageTest, command_line
 from tests.helpers import os_sep, re_line, re_lines
 
 
@@ -220,6 +220,16 @@ class BaseCmdLineTest(CoverageTest):
         # so we can tell what's going on.  We have to use the real == first due
         # to CmdOptionParser.__eq__
         if m1.mock_calls != m2.mock_calls:
+            # The kwargs in a call can be in different orders in the two sets of
+            # calls, since cmdline.py and the tests build them differently.  The
+            # order doesn't affect equality, but it makes the diff noisy.  Sort
+            # the kwargs of each call so the diff shows only real differences.
+            for mk in (m1, m2):
+                for one_call in mk.mock_calls:
+                    kwargs = one_call[2]
+                    sorted_kwargs = sorted(kwargs.items())
+                    kwargs.clear()
+                    kwargs.update(sorted_kwargs)
             pp1 = pprint.pformat(m1.mock_calls)
             pp2 = pprint.pformat(m2.mock_calls)
             assert pp1 + "\n" == pp2 + "\n"
@@ -285,6 +295,15 @@ class CmdLineTest(BaseCmdLineTest):
             cov.load()
             cov.combine(strict=False, keep=False)
             cov.annotate(ignore_errors=True)
+            """,
+        )
+        self.cmd_executes(
+            "annotate --keep-combined",
+            """\
+            cov = Coverage()
+            cov.load()
+            cov.combine(strict=False, keep=True)
+            cov.annotate()
             """,
         )
         self.cmd_executes(
@@ -469,9 +488,13 @@ class CmdLineTest(BaseCmdLineTest):
         out = self.stdout()
         assert "sqlite3_sqlite_version:" in out
         assert "sqlite3_compile_options:" in out
-        assert len(out.splitlines()) > 15
-        # Lots of lines of indented SQLite compile-time options.
-        assert len(re_lines(r"^ {20,35}[A-Z]{3}", out)) > 12
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            copts = [row[0] for row in con.execute("pragma compile_options")]
+        assert copts
+        for copt in copts:
+            assert f"{copt}\n" in out
+        # The options are on indented lines.
+        assert re_lines(r"^ {20,35}[A-Z]{3}", out)
 
     def test_erase(self) -> None:
         # coverage erase
@@ -533,6 +556,15 @@ class CmdLineTest(BaseCmdLineTest):
             cov.load()
             cov.combine(strict=False, keep=False)
             cov.html_report(ignore_errors=True)
+            """,
+        )
+        self.cmd_executes(
+            "html --keep-combined",
+            """\
+            cov = Coverage()
+            cov.load()
+            cov.combine(strict=False, keep=True)
+            cov.html_report()
             """,
         )
         self.cmd_executes(
@@ -647,6 +679,15 @@ class CmdLineTest(BaseCmdLineTest):
             """,
         )
         self.cmd_executes(
+            "json --keep-combined",
+            """\
+            cov = Coverage()
+            cov.load()
+            cov.combine(strict=False, keep=True)
+            cov.json_report()
+            """,
+        )
+        self.cmd_executes(
             "json -o myjson.foo",
             """\
             cov = Coverage()
@@ -740,6 +781,15 @@ class CmdLineTest(BaseCmdLineTest):
             """,
         )
         self.cmd_executes(
+            "lcov --keep-combined",
+            """\
+            cov = Coverage()
+            cov.load()
+            cov.combine(strict=False, keep=True)
+            cov.lcov_report()
+            """,
+        )
+        self.cmd_executes(
             "lcov -o mylcov.foo",
             """\
             cov = Coverage()
@@ -812,6 +862,15 @@ class CmdLineTest(BaseCmdLineTest):
             cov.load()
             cov.combine(strict=False, keep=False)
             cov.report(ignore_errors=True)
+            """,
+        )
+        self.cmd_executes(
+            "report --keep-combined",
+            """\
+            cov = Coverage()
+            cov.load()
+            cov.combine(strict=False, keep=True)
+            cov.report()
             """,
         )
         self.cmd_executes(
@@ -940,6 +999,16 @@ class CmdLineTest(BaseCmdLineTest):
             cov.report(output_format="markdown")
             """,
         )
+
+    @pytest.mark.parametrize("cmd", ["annotate", "html", "json", "lcov", "report", "xml"])
+    def test_reporting_sys_path(self, cmd: str) -> None:
+        # Reporting adds the current directory to sys.path only for plugins,
+        # and at the end, so files there can't replace other modules.
+        sys_path = list(sys.path)
+        self.mock_command_line(cmd)
+        assert sys.path == sys_path
+        self.mock_command_line(cmd, options={"run:plugins": ["a_plugin"]})
+        assert sys.path == [*sys_path, ""]
 
     def test_run(self) -> None:
         # coverage run [-p] [-L] [--timid] MODULE.py [ARG1 ARG2 ...]
@@ -1128,6 +1197,18 @@ class CmdLineTest(BaseCmdLineTest):
         assert msg in err
         assert "Remove --branch from the command line." in err
 
+    def test_multiprocessing_in_a_list_needs_config_file(self) -> None:
+        # The check has to consider each concurrency value, not just compare
+        # the whole option to "multiprocessing".
+        self.cmd_help(
+            "run --concurrency=multiprocessing,thread --branch foo.py",
+            help_msg=(
+                "Options affecting multiprocessing must only be specified "
+                + "in a configuration file.\n"
+                + "Remove --branch from the command line."
+            ),
+        )
+
     def test_run_debug(self) -> None:
         self.cmd_executes(
             "run --debug=opt1 foo.py",
@@ -1283,6 +1364,15 @@ class CmdLineTest(BaseCmdLineTest):
             """,
         )
         self.cmd_executes(
+            "xml --keep-combined",
+            """\
+            cov = Coverage()
+            cov.load()
+            cov.combine(strict=False, keep=True)
+            cov.xml_report()
+            """,
+        )
+        self.cmd_executes(
             "xml -o myxml.foo",
             """\
             cov = Coverage()
@@ -1418,7 +1508,7 @@ class CmdLineDebugDataTest(BaseCmdLineTest):
         self.command_line(f"debug data {ddarg}")
         assert self.stdout() == textwrap.dedent(f"""\
             -- data ------------------------------------------------------
-            path: {Path(".").resolve() / filename}
+            path: {Path.cwd() / filename}
             No data collected: file doesn't exist
             """)
 
@@ -1725,6 +1815,15 @@ class FailUnderTest(CoverageTest):
                 "Coverage failure: total of 20.12345 is less than fail-under=20.12350\n",
             ),
             (20.12339, "report --fail-under=20.1234 --precision=4", 0, ""),
+            # Issue 2295: near-zero total + fractional fail_under at precision 0
+            # must not claim "1 is less than 0".
+            (0.4, "report --fail-under=0.3 --precision=0", 0, ""),
+            (
+                0.4,
+                "report --fail-under=0.5 --precision=0",
+                2,
+                "Coverage failure: total of 0.4 is less than fail-under=0.5\n",
+            ),
         ],
     )
     def test_fail_under_with_precision(self, result: float, cmd: str, ret: int, msg: str) -> None:
@@ -1732,3 +1831,16 @@ class FailUnderTest(CoverageTest):
         with mock.patch("coverage.cmdline.Coverage", lambda *a, **kw: cov):
             self.command_line(cmd, ret)
         assert self.stdout() == msg
+
+    @pytest.mark.parametrize("fail_under, ret", [(0.3, 0), (0.5, 2)])
+    def test_fractional_fail_under_from_config(
+        self,
+        fail_under: float,
+        ret: int,
+    ) -> None:
+        cov = CoverageReportingFake(report_result=0.4)
+        cov.set_option("report:fail_under", fail_under)
+        with mock.patch("coverage.cmdline.Coverage", lambda *a, **kw: cov):
+            self.command_line("report", ret)
+        expected = "Coverage failure: total of 0.4 is less than fail-under=0.5\n" if ret else ""
+        assert self.stdout() == expected

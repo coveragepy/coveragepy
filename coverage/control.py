@@ -9,7 +9,6 @@ import atexit
 import collections
 import contextlib
 import datetime
-import functools
 import os
 import os.path
 import signal
@@ -19,7 +18,7 @@ import time
 import warnings
 from collections.abc import Callable, Iterable, Iterator
 from types import FrameType
-from typing import IO, Any, cast
+from typing import IO, Any, ClassVar, cast
 
 from coverage import env
 from coverage.annotate import AnnotateReporter
@@ -51,7 +50,7 @@ from coverage.misc import (
 )
 from coverage.multiproc import patch_multiprocessing
 from coverage.patch import apply_patches
-from coverage.plugin import FileReporter
+from coverage.plugin import CoveragePlugin, FileReporter
 from coverage.plugin_support import Plugins, TCoverageInit
 from coverage.python import PythonFileReporter
 from coverage.report import SummaryReporter
@@ -124,7 +123,7 @@ class Coverage(TConfigurable):
     """
 
     # The stack of started Coverage instances.
-    _instances: list[Coverage] = []
+    _instances: ClassVar[list[Coverage]] = []
 
     @classmethod
     def current(cls) -> Coverage | None:
@@ -132,7 +131,7 @@ class Coverage(TConfigurable):
 
         Returns: a `Coverage` instance, or None.
 
-        .. versionadded:: 5.0
+        .. version-added:: 5.0
 
         """
         if cls._instances:
@@ -242,25 +241,25 @@ class Coverage(TConfigurable):
         :ref:`api_plugin`.  When they are provided, they will override the
         plugins found in the coverage configuration file.
 
-        .. versionadded:: 4.0
+        .. version-added:: 4.0
             The `concurrency` parameter.
 
-        .. versionadded:: 4.2
+        .. version-added:: 4.2
             The `concurrency` parameter can now be a list of strings.
 
-        .. versionadded:: 5.0
+        .. version-added:: 5.0
             The `check_preimported` and `context` parameters.
 
-        .. versionadded:: 5.3
+        .. version-added:: 5.3
             The `source_pkgs` parameter.
 
-        .. versionadded:: 6.0
+        .. version-added:: 6.0
             The `messages` parameter.
 
-        .. versionadded:: 7.7
+        .. version-added:: 7.7
             The `plugins` parameter.
 
-        .. versionadded:: 7.8
+        .. version-added:: 7.8
             The `source_dirs` parameter.
         """
         # Start self.config as a usable default configuration. It will soon be
@@ -517,7 +516,7 @@ class Coverage(TConfigurable):
         As a special case, an `option_name` of ``"paths"`` will return an
         dictionary with the entire ``[paths]`` section value.
 
-        .. versionadded:: 4.0
+        .. version-added:: 4.0
 
         """
         return self.config.get_option(option_name)
@@ -549,7 +548,7 @@ class Coverage(TConfigurable):
         As a special case, an `option_name` of ``"paths"`` will replace the
         entire ``[paths]`` section.  The value should be a dictionary.
 
-        .. versionadded:: 4.0
+        .. version-added:: 4.0
 
         """
         self.config.set_option(option_name, value)
@@ -627,14 +626,11 @@ class Coverage(TConfigurable):
 
         # Early warning if we aren't going to be able to support plugins.
         if self._plugins.file_tracers and not self._core.supports_plugins:
-            self._warn(
-                "Plugin file tracers ({}) aren't supported with {}".format(
-                    ", ".join(
-                        plugin._coverage_plugin_name for plugin in self._plugins.file_tracers
-                    ),
-                    self._collector.tracer_name(),
-                ),
+            plug_names = ", ".join(
+                plugin._coverage_plugin_name for plugin in self._plugins.file_tracers
             )
+            tracer = self._collector.tracer_name()
+            self._warn(f"Plugin file tracers ({plug_names}) aren't supported with {tracer}")
             for plugin in self._plugins.file_tracers:
                 plugin._coverage_enabled = False
 
@@ -670,7 +666,7 @@ class Coverage(TConfigurable):
             # Create the data file.  We do this at construction time so that the
             # data file will be written into the directory where the process
             # started rather than wherever the process eventually chdir'd to.
-            ensure_dir_for_file(self.config.data_file)
+            ensure_dir_for_file(self.config.data_file, "data file")
             self._data = CoverageData(
                 basename=self.config.data_file,
                 suffix=suffix,
@@ -734,7 +730,7 @@ class Coverage(TConfigurable):
     def collect(self) -> Iterator[None]:
         """A context manager to start/stop coverage measurement collection.
 
-        .. versionadded:: 7.3
+        .. version-added:: 7.3
 
         """
         self.start()
@@ -779,7 +775,7 @@ class Coverage(TConfigurable):
         self._data = None
         self._inited_for_start = False
 
-    def switch_context(self, new_context: str) -> None:
+    def switch_context(self, new_context: str) -> str | None:
         """Switch to a new dynamic context.
 
         `new_context` is a string to use as the :ref:`dynamic context
@@ -789,12 +785,24 @@ class Coverage(TConfigurable):
 
         Coverage collection must be started already.
 
-        .. versionadded:: 5.0
+        Returns the previous context.
+
+        .. version-added:: 5.0
+        .. version-changed:: 7.16.0
+           Now returns the previous context.
 
         """
         if not self._started:  # pragma: part started
             raise CoverageException("Cannot switch context, coverage is not started")
 
+        assert self._core is not None
+        if not self._core.supports_dynamic_contexts:
+            self._warn(
+                "Dynamic contexts aren't supported with core=sysmon; "
+                + "context data may be incomplete",
+                slug="no-sysmon-context",
+                once=True,
+            )
         assert self._collector is not None
         if self._collector.tracer_name() == "SysMonitor":
             raise CoverageException(
@@ -804,7 +812,7 @@ class Coverage(TConfigurable):
         if self._collector.should_start_context:
             self._warn("Conflicting dynamic contexts", slug="dynamic-conflict", once=True)
 
-        self._collector.switch_context(new_context)
+        return self._collector.switch_context(new_context)
 
     def clear_exclude(self, which: str = "exclude") -> None:
         """Clear the exclude list."""
@@ -892,13 +900,13 @@ class Coverage(TConfigurable):
 
         If `keep` is true, then original input data files won't be deleted.
 
-        .. versionadded:: 4.0
+        .. version-added:: 4.0
             The `data_paths` parameter.
 
-        .. versionadded:: 4.3
+        .. version-added:: 4.3
             The `strict` parameter.
 
-        .. versionadded:: 5.5
+        .. version-added:: 5.5
             The `keep` parameter.
         """
         self._init()
@@ -916,6 +924,23 @@ class Coverage(TConfigurable):
             message=self._message,
         )
 
+    def get_plugins(self) -> list[CoveragePlugin]:
+        """Get the currently registered plug-ins.
+
+        Plugins are initialized if necessary, but measurement is not started.
+        Returns a new list in registration order, including disabled plug-ins.
+        Changing the list does not change the registered plug-ins.
+
+        Use :meth:`~coverage.CoveragePlugin.is_enabled` on the returned objects to check
+        their current enabled state. The objects reflect later state changes,
+        including when coverage.py disables a plug-in after an error.
+
+        .. version-added:: 7.18
+
+        """
+        self._init()
+        return list(self._plugins)
+
     def get_data(self) -> CoverageData:
         """Get the collected data.
 
@@ -923,7 +948,7 @@ class Coverage(TConfigurable):
 
         Returns a :class:`coverage.CoverageData`, the collected coverage data.
 
-        .. versionadded:: 4.0
+        .. version-added:: 4.0
 
         """
         self._init()
@@ -1004,16 +1029,17 @@ class Coverage(TConfigurable):
             analysis.missing_formatted(),
         )
 
-    @functools.lru_cache(maxsize=1)
-    def _analyze(self, morf: TMorf) -> Analysis:
+    def _analyze(self, morf: TMorf, file_reporter: FileReporter | None = None) -> Analysis:
         """Analyze a module or file.  Private for now."""
         self._init()
         self._post_init()
 
         data = self.get_data()
-        file_reporter = self._get_file_reporter(morf)
+        if file_reporter is None:
+            file_reporter = self._get_file_reporter(morf)
         filename = self._file_mapper(file_reporter.filename)
-        return analysis_from_file_reporter(data, self.config.precision, file_reporter, filename)
+        analysis = analysis_from_file_reporter(data, self.config.precision, file_reporter, filename)
+        return analysis
 
     def branch_stats(self, morf: TMorf) -> dict[TLineNo, tuple[int, int]]:
         """Get branch statistics about a module.
@@ -1023,13 +1049,12 @@ class Coverage(TConfigurable):
         Returns a dict mapping line numbers to a tuple:
         (total_exits, taken_exits).
 
-        .. versionadded:: 7.7
+        .. version-added:: 7.7
 
         """
         analysis = self._analyze(morf)
         return analysis.branch_stats()
 
-    @functools.lru_cache(maxsize=1)
     def _get_file_reporter(self, morf: TMorf) -> FileReporter:
         """Get a FileReporter for a module or file name."""
         assert self._data is not None
@@ -1046,10 +1071,7 @@ class Coverage(TConfigurable):
                     file_reporter = plugin.file_reporter(mapped_morf)
                     if file_reporter is None:
                         raise PluginError(
-                            "Plugin {!r} did not provide a file reporter for {!r}.".format(
-                                plugin._coverage_plugin_name,
-                                morf,
-                            ),
+                            f"Plugin {plugin._coverage_plugin_name!r} did not provide a file reporter for {morf!r}.",
                         )
 
         if file_reporter == "python":
@@ -1080,7 +1102,6 @@ class Coverage(TConfigurable):
         if not isinstance(morfs, (list, tuple, set)):
             morfs = [morfs]  # type: ignore[list-item]
 
-        morfs = sorted(morfs, key=lambda m: m if isinstance(m, str) else m.__name__)
         return [(self._get_file_reporter(morf), morf) for morf in morfs]
 
     def _prepare_data_for_reporting(self) -> None:
@@ -1144,16 +1165,16 @@ class Coverage(TConfigurable):
 
         Returns a float, the total percentage covered.
 
-        .. versionadded:: 4.0
+        .. version-added:: 4.0
             The `skip_covered` parameter.
 
-        .. versionadded:: 5.0
+        .. version-added:: 5.0
             The `contexts` and `skip_empty` parameters.
 
-        .. versionadded:: 5.2
+        .. version-added:: 5.2
             The `precision` parameter.
 
-        .. versionadded:: 7.0
+        .. version-added:: 7.0
             The `format` parameter.
 
         """
@@ -1259,7 +1280,9 @@ class Coverage(TConfigurable):
             precision=precision,
         ):
             reporter = HtmlReporter(self)
-            return reporter.report(morfs)
+            assert self._data is not None
+            with self._data.keep_db_open():
+                return reporter.report(morfs)
 
     def xml_report(
         self,
@@ -1317,7 +1340,7 @@ class Coverage(TConfigurable):
 
         Returns a float, the total percentage covered.
 
-        .. versionadded:: 5.0
+        .. version-added:: 5.0
 
         """
         self._prepare_data_for_reporting()
@@ -1349,7 +1372,7 @@ class Coverage(TConfigurable):
 
         See :meth:`report` for other arguments.
 
-        .. versionadded:: 6.3
+        .. version-added:: 6.3
         """
         self._prepare_data_for_reporting()
         with override_config(
@@ -1368,6 +1391,7 @@ class Coverage(TConfigurable):
         import glob
         import platform
         import site
+
         import coverage as covmod
 
         self._init()
@@ -1441,7 +1465,7 @@ def process_startup(
     *,
     force: bool = False,
     slug: str = "default",  # pylint: disable=unused-argument
-) -> Coverage | None:
+) -> Coverage | None:  # pragma: process start
     """Call this at Python start-up to perhaps measure coverage.
 
     Coverage is started if one of these environment variables is defined:
@@ -1492,22 +1516,39 @@ def process_startup(
         # No request for coverage, nothing to do.
         return None
 
-    cov = Coverage(config_file=config_file)
+    cov = _start_process_coverage(config_file)
     process_startup.coverage = cov  # type: ignore[attr-defined]
+    return cov
+
+
+def _after_fork_in_child() -> None:  # pragma: process start
+    """Used by patch=fork in the child process to restart coverage."""
+    if parent_cov := Coverage.current():
+        parent_config = parent_cov.config
+        parent_cov._auto_save = False  # prevent child from saving parent's pre-fork data
+        parent_cov.stop()
+        # Restart with the same configuration the parent had.
+        # process_startup() requires COVERAGE_PROCESS_START or
+        # COVERAGE_PROCESS_CONFIG to be set, but those are only present
+        # when patch=subprocess is also used.  With patch=fork alone,
+        # neither variable is set, so we must start coverage directly
+        # from the serialized parent config instead of going through
+        # the env-var lookup path.
+        config_file = CONFIG_DATA_PREFIX + parent_config.serialize()
+        _start_process_coverage(config_file)
+    else:
+        process_startup(force=True, slug="fork")
+
+
+def _start_process_coverage(config_file: str) -> Coverage:  # pragma: process start
+    """Create a new Coverage object for a new process."""
+    cov = Coverage(config_file=config_file)
     cov._warn_no_data = False
     cov._warn_unimported_source = False
     cov._warn_preimported_source = False
     cov._auto_save = True
     cov.start()
-
     return cov
-
-
-def _after_fork_in_child() -> None:
-    """Used by patch=fork in the child process to restart coverage."""
-    if cov := Coverage.current():
-        cov.stop()
-    process_startup(force=True, slug="fork")
 
 
 def _prevent_sub_process_measurement() -> None:

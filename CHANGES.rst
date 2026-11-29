@@ -23,16 +23,526 @@ upgrading your version of coverage.py.
 Unreleased
 ----------
 
+See ``news/*.rst`` files for upcoming changelog fragments.
+
+
+.. scriv-insert-here
+
+.. _changelog-7.17.5:
+
+Version 7.17.5 — 2026-11-23
+---------------------------
+
+- Fix: the reporting commands (``report``, ``html``, ``xml``, ``json``,
+  ``lcov``, and ``annotate``) used to put the current directory first on
+  ``sys.path``, to let plugins import local files.  Now the current directory
+  is added only if plugins are configured, and at the end of ``sys.path``, so
+  local files can't replace other modules.
+
+- Fix: local plugins interfered with ``erase`` and ``combine`` as reported in
+  `issue 1726`_ and `issue 1979`_. This is now fixed (`pull 2253`_).
+
+- Fix: with the sysmon core on Python 3.14, starting and stopping a second
+  Coverage object stopped the first one from measuring code it had already
+  run. Closes `issue 2302`_.
+
+- Fix: combining data files failed with "Conflicting file tracer name" when
+  one data file only listed a file without measuring it (as unexecuted source
+  files are) and another measured the same file with a plugin. This happened
+  in pytest-cov's distributed testing.  Now a file with no measurements doesn't
+  conflict with a plugin's measurements.  Fixes `issue 2358`_.
+
+- Fix: saving data while another thread started measuring a new file handled
+  by a plugin could fail with "dictionary changed size during iteration".
+  Fixed in `pull 2382`_.
+
+- Fix: a keyboard interrupt at just the wrong moment could leave a lock locked
+  and prevent saving data, as reported in `issue 2383`_. This is now fixed
+  (`pull 2396`_).
+
+.. _issue 1726: https://github.com/coveragepy/coveragepy/issues/1726
+.. _issue 1979: https://github.com/coveragepy/coveragepy/issues/1979
+.. _pull 2253: https://github.com/coveragepy/coveragepy/pull/2253
+.. _issue 2302: https://github.com/coveragepy/coveragepy/issues/2302
+.. _issue 2358: https://github.com/coveragepy/coveragepy/issues/2358
+.. _pull 2382: https://github.com/coveragepy/coveragepy/pull/2382
+.. _issue 2383: https://github.com/coveragepy/coveragepy/issues/2383
+.. _pull 2396: https://github.com/coveragepy/coveragepy/pull/2396
+
+
+.. _changelog-7.17.4:
+
+Version 7.17.4 — 2026-11-20
+---------------------------
+
+- Fix: since 7.13.1, a parallel data file could be named with the hash of
+  different data than it held, for example when nbval records a notebook's
+  coverage into pytest-cov's data file. Combining could then skip it as a
+  duplicate and lose its data. Now the hash comes from the data in the file
+  when it is saved. Fixes `issue 2370`_ with `pull 2387`_.
+
+- Fix: lines or arcs recorded by other threads while data was being flushed
+  (for example during ``Coverage.get_data()``, ``Coverage.save()``, or dynamic
+  context switches) could be lost. This is now fixed, closing `issue 2384`_.
+
+- Fix: on Python 3.14 with the pure-Python tracer (``COVERAGE_CORE=pytrace``)
+  and branch measurement, a function that returned right after an ``except*``
+  handler recorded an arc with no line number. Reporting on the data then
+  failed with a ``TypeError``. Now that arc is not recorded. `pull 2403`_.
+
+- Fix: in the JSON report with ``show_contexts``, each function and class had
+  the contexts for every line in the file. Now they only have the contexts for
+  their own lines. Closes `issue 2374`_.
+
+- The first entry in a ``[paths]`` list is the result path, and must be an
+  actual file path.  If it contained wildcards, the rule could never be used
+  and was silently ignored.  It is now reported as a configuration error.
+  Closes `issue 1531`_.
+
+- Fix: a configuration file (``.coveragerc``, ``setup.cfg``, ``tox.ini`` or
+  ``pyproject.toml``) saved with a UTF-8 byte order mark couldn't be read.
+  Now a leading BOM is ignored. `pull 2388`_.
+
+.. _issue 1531: https://github.com/coveragepy/coveragepy/issues/1531
+.. _issue 2370: https://github.com/coveragepy/coveragepy/issues/2370
+.. _issue 2374: https://github.com/coveragepy/coveragepy/issues/2374
+.. _issue 2384: https://github.com/coveragepy/coveragepy/issues/2384
+.. _pull 2387: https://github.com/coveragepy/coveragepy/pull/2387
+.. _pull 2388: https://github.com/coveragepy/coveragepy/pull/2388
+.. _pull 2403: https://github.com/coveragepy/coveragepy/pull/2403
+
+
+.. _changelog-7.17.3:
+
+Version 7.17.3 — 2026-11-11
+---------------------------
+
+- Fix: using ``patch = fork``, a child process wasn't measured unless ``patch =
+  subprocess`` was also used, as described in `issue 2340`_.  This is now fixed
+  in `pull 2342`_.
+
+- Fix: the JSON report keys functions and classes by name, but names can
+  repeat, for example a property getter and setter. Only the last one was
+  kept, so the others were missing from the report. Now repeated names get a
+  ``@<line number>`` suffix, as in the LCOV report. `pull 2353`_.
+
+- Fix: when combining parallel data files, a file that disappears after it
+  has been listed (for example, when the process writing it is still finishing
+  its write) is now reported with a warning, instead of stopping the combine
+  with a ``DataError``. This was a regression in 7.17.1. Closes `issue
+  2364`_.
+
+- Fix: with ``patch = subprocess`` on Python 3.13, a measured subprocess that
+  was stopped with SIGINT would exit with status 1 instead of dying from the
+  signal. This was a regression in 7.17.1, and is now fixed, closing `issue
+  2362`_.
+
+- Performance: on Python 3.13 and later, using the C tracer should result in
+  test suites running about 8% to 12% faster (`pull 2371`_).
+
+.. _issue 2340: https://github.com/coveragepy/coveragepy/issues/2340
+.. _pull 2342: https://github.com/coveragepy/coveragepy/pull/2342
+.. _pull 2353: https://github.com/coveragepy/coveragepy/pull/2353
+.. _issue 2364: https://github.com/coveragepy/coveragepy/issues/2364
+.. _issue 2362: https://github.com/coveragepy/coveragepy/issues/2362
+.. _pull 2371: https://github.com/coveragepy/coveragepy/pull/2371
+
+
+.. _changes_7-17-2:
+
+Version 7.17.2 — 2026-11-04
+---------------------------
+
+- Fix: two different scenarios failed with "attempt to write a readonly
+  database". These were regressions in 7.17.1. They are fixed, closing `issue
+  2356`_:
+
+  - When using a version of SQLite older than 3.34.0, such as on RHEL 8 or
+    Ubuntu 20.04, ``coverage combine`` (and pytest-cov, which combines
+    automatically) always failed.
+
+  - ``coverage combine`` and ``coverage debug data`` failed when a data file
+    existed but had no coverage schema, for example an empty file left behind
+    by a worker that died. A file we can't read is now reported like any other
+    unusable data file, and is left in place.
+
+.. _issue 2356: https://github.com/coveragepy/coveragepy/issues/2356
+
+
+.. _changes_7-17-1:
+
+Version 7.17.1 — 2026-11-03
+---------------------------
+
+- Fix: a one-line class or function body immediately followed by another
+  statement (such as ``class Foo: ...`` on its own line) was incorrectly
+  reported as a missing branch when using the sys.monitoring core. This is now
+  fixed, closing `issue 2167`_ and `issue 2337`_.
+
+- Fix: the HTML report only rewrites a file's page when the file or its data
+  has changed, but each page also links to the previous and next files. When
+  the set of reported files changed, unchanged pages kept their old links. For
+  example, with ``skip_covered``, a file that became 100% covered had its page
+  deleted, but the pages next to it still linked to it. Now a page is also
+  rewritten when its neighbors change.
+
+- Fix: ``--fail-under`` now uses at least the decimal precision of the
+  threshold for both the comparison and failure message.  With ``precision=0``,
+  a total of 0.4 now passes ``--fail-under=0.3`` and fails ``--fail-under=0.5``
+  with the message "total of 0.4 is less than fail-under=0.5".  Previously, the
+  comparison rounded the total to zero and the message could claim "1 is less
+  than 0". Closes `issue 2295`_.
+
+- Fix: the HTML report escaped file names twice, so a name with ``&``, ``<``,
+  or quotes in it was shown with entities like ``&amp;``. Now they are properly
+  escaped only once.
+
+- Fix: ``--source=/`` measured no files. A file system root can't be a source
+  directory, so now it is an error. Closes `issue 2291`_.
+
+- In an abundance of caution, prevent forged SQLite journal files from deleting
+  files they shouldn't.
+
+.. _issue 2167: https://github.com/coveragepy/coveragepy/issues/2167
+.. _issue 2291: https://github.com/coveragepy/coveragepy/issues/2291
+.. _issue 2295: https://github.com/coveragepy/coveragepy/issues/2295
+.. _issue 2337: https://github.com/coveragepy/coveragepy/issues/2337
+
+
+.. _changes_7-17-0:
+
+Version 7.17.0 — 2026-10-22
+---------------------------
+
+- Dropped support for Python 3.10.
+
+- Binary wheels are now provided for iOS and Android. This allows the use of
+  the optimized C tracer on mobile platforms.
+
+- Fix: three or more levels of nested ``with`` statements could make a ``with``
+  line look like a branch with an exit that can never happen. Using the
+  sys.monitoring core, these phantom branches were reported as partial. Other
+  cores hid the problem but still counted the phantom branches in the total.
+  Closes `issue 1987`_.
+
+- Fix: a comment or string that merely mentioned ``if True:`` or
+  ``while True:`` could mark its line as a branch that is known to be partial,
+  so a branch that never ran was reported as taken.  These built-in patterns
+  now only match at the start of the statement. Closes `issue 2314`_.
+
+- Fix: region detection missed functions defined in unusual places, such as
+  ``else`` and ``except`` clauses. This is now fixed.
+
+- Fix: recent versions of the lcov tool complain if the same function name
+  appears more than once in a report. Python can have multiple same-named
+  functions in a few ways, for example, getters/setters or conditionally
+  defined functions. These are now disambiguated by adding a ``@<line number>``
+  suffix to the function name. Fixes `issue 2335`.
+
+- Fix: The "Can't combine statement coverage data with branch data" error now
+  names the two data files it couldn't combine. The :ref:`error description
+  <error_cant_combine>` in the docs now lists common causes and how to find the
+  process that wrote the file.
+
+- Fix: at coverage totals close to 0 or 100, the XML report could get incorrect
+  ``line-rate`` values like ``8.333e-05`` or ``1``. This is now fixed, closing
+  `issue 2293`_ and `issue 2294`_.
+
+- Fix: a parallel data file saved more than once kept the hash of its first
+  save in its file name. Combining could then skip it as a duplicate of another
+  file that had the same data at that point, and delete it, losing the data
+  recorded after the first save. Each save now updates the hash. This had been
+  a problem since 7.13.1. Fixes `issue 2338`_.
+
+- Fixes for obscure but legal file names:
+
+  - File names (and plugin names) can contain control characters, which are
+    legal in POSIX paths but unsafe in reports: in XML 1.0 they make the
+    document non-well-formed, and in a terminal they act as escape sequences
+    (colors, title/clipboard sequences, cursor moves that forge output). Now
+    the XML report, the text and Markdown summary reports, and ``coverage debug
+    data`` replace non-printable characters in names. Printable names are
+    unchanged.
+
+  - A file pattern (from ``include``, ``omit``, or a ``[paths]`` alias)
+    containing a newline sent the glob-to-regex translation into an infinite
+    loop, hanging the process. Newlines in patterns are now handled like any
+    other character.
+
+- Fixes in the implementation of the C tracer:
+
+  - If a plugin's ``dynamic_source_filename`` method raised an exception, lines
+    in that function could be recorded as belonging to a different file. Also
+    fixed some minor memory leaks in the C tracer.
+
+  - The refcount of ``None`` was mismanaged during function calls, including
+    comprehensions. This was unlikely to cause an actual problem, but is now
+    fixed. Thanks, Andrew Dalke.
+
+  - The C tracer held borrowed references to dictionary values, which was
+    unsafe on free-threaded Python.  Now it takes its own references.
+
+  - An internal error while recording a new file could be reported as a
+    confusing ``SystemError`` instead of the actual exception.
+
+- Performance: the text summary report (``coverage report``) held on to every
+  file's parsed source until it finished, so its memory use grew with the size
+  of the project: ten times or more what 7.14 used on large projects.  Now it
+  keeps only what it needs to print. Fixes `issue 2277`_.
+
+- Performance: HTML reports should be about 5% faster to produce.
+
+- Kept the political banner in the README. Closes `issue 2344`_.
+
+.. _issue 1987: https://github.com/coveragepy/coveragepy/issues/1987
+.. _issue 2277: https://github.com/coveragepy/coveragepy/issues/2277
+.. _issue 2293: https://github.com/coveragepy/coveragepy/issues/2293
+.. _issue 2294: https://github.com/coveragepy/coveragepy/issues/2294
+.. _issue 2314: https://github.com/coveragepy/coveragepy/issues/2314
+.. _issue 2335: https://github.com/coveragepy/coveragepy/issues/2335
+.. _issue 2338: https://github.com/coveragepy/coveragepy/issues/2338
+.. _issue 2344: https://github.com/coveragepy/coveragepy/issues/2344
+
+
+.. _changes_7-16-2:
+
+Version 7.16.2 — 2026-09-27
+---------------------------
+
+- Fix: on Python 3.14 and later, a ``for`` loop completing immediately before a
+  function return could mistakenly report an uncovered branch. This is now
+  fixed, closing `issue 2168`_.
+
+- Fix: on Python 3.14 and later, the ``else`` clause of a ``try`` whose body is
+  a ``with`` statement could incorrectly be reported as covered when the
+  ``with`` raised.  This is now fixed, closing `issue 2289`_.
+
+- Fix: with ``dynamic_context = test_function``, test methods written as
+  ``@staticmethod`` or ``@classmethod`` were not given a context of their own.
+  Now they are, on Python 3.11 and later.  Closes `issue 1923`_.
+
+.. _issue 1923: https://github.com/coveragepy/coveragepy/issues/1923
+.. _issue 2168: https://github.com/coveragepy/coveragepy/issues/2168
+.. _issue 2289: https://github.com/coveragepy/coveragepy/issues/2289
+
+
+.. _changes_7-16-1:
+
+Version 7.16.1 — 2026-09-13
+---------------------------
+
+- Fix: when the body of an irrefutable ``case`` (like ``case _:``) is entirely
+  excluded, the ``case`` line is now excluded too, just as an excluded
+  ``else:`` body removes the ``else:`` line.  Previously the ``case`` line was
+  left behind and reported as missing.  Closes `issue 1563`_ with `pull 2269`_.
+
+- Fix: using :meth:`.CoverageData.update` twice on an in-memory database would
+  fail, as described in `issue 2279`_. This is now fixed.
+
+- Fix: the Total row in the footer of the HTML report's index page was
+  recomputed in JavaScript with rounding that could disagree with the total
+  the server rendered in the heading, including showing ``100%`` when coverage
+  was not complete.  The footer now clamps values the way the rest of the
+  report does, and when nothing is filtered out it is shown exactly as the
+  server rendered it, so the two can't disagree.  That also keeps rows the
+  report omits (``--skip-covered`` drops fully covered files) in the total.
+  Fixes `issue 2256`_.
+
+.. _issue 1563: https://github.com/coveragepy/coveragepy/issues/1563
+.. _issue 2256: https://github.com/coveragepy/coveragepy/issues/2256
+.. _pull 2269: https://github.com/coveragepy/coveragepy/pull/2269
+.. _issue 2279: https://github.com/coveragepy/coveragepy/issues/2279
+
+.. _changes_7-16-0:
+
+Version 7.16.0 — 2026-08-28
+---------------------------
+
+- When combining files, now path separator slashes will automatically be
+  converted to the local file system style. This makes it less necessary to
+  define ``[paths]`` configuration to combine data across operating systems.
+  Fixes `issue 2266`_.
+
+- The :meth:`.Coverage.switch_context` method now returns the previous context.
+
+- Fix: previously, a ``[paths]`` pattern would be replaced everywhere in a file
+  path when it was only meant to be replaced once, in the leading portion of
+  the path. This is now fixed, in `pull 2268`_.
+
+- Fixes to validation of options and configuration settings:
+
+  - Negative precision settings now always cause useful error messages (`pull
+    2261`_).
+
+  - An invalid regex in the ``--contexts`` option (or the ``[report]
+    contexts`` setting) reported a confusing "Couldn't use data file ...:
+    user-defined function raised exception" error. Now it raises a proper
+    configuration error naming the bad regex, like other regex settings do
+    (`pull 2262`_).
+
+  - Non-string values in TOML configuration settings now produce a helpful
+    error message instead of a traceback.  This affects list settings whose
+    elements aren't strings (like ``omit``, ``exclude_lines``, or a ``[paths]``
+    entry), file settings like ``data_file``, and any wrong-typed value in the
+    ``[paths]`` section (`pull 2263`_).
+
+  - ``coverage run`` refuses run-affecting command-line options like
+    ``--branch`` alongside ``--concurrency=multiprocessing``, since they can't
+    reach the subprocesses.  The check only recognized ``multiprocessing`` as
+    the entire option value, so ``--concurrency=multiprocessing,thread``
+    slipped through and failed later with "Can't combine statement coverage
+    data with branch data".  Each named concurrency library is now properly
+    considered (`pull 2270`_).
+
+- Fix: ``coverage annotate -d DIR`` raised an ``AssertionError`` if any
+  measured file had an extension other than ``.py``, such as a ``.pyw`` file on
+  Windows.  The original extension is now restored on the annotated copy (`pull
+  2265`_).
+
+.. _pull 2261: https://github.com/coveragepy/coveragepy/pull/2261
+.. _pull 2262: https://github.com/coveragepy/coveragepy/pull/2262
+.. _pull 2263: https://github.com/coveragepy/coveragepy/pull/2263
+.. _pull 2265: https://github.com/coveragepy/coveragepy/pull/2265
+.. _issue 2266: https://github.com/coveragepy/coveragepy/issues/2266
+.. _pull 2268: https://github.com/coveragepy/coveragepy/pull/2268
+.. _pull 2270: https://github.com/coveragepy/coveragepy/pull/2270
+
+
+.. _changes_7-15-4:
+
+Version 7.15.4 — 2026-08-06
+---------------------------
+
+- Fix: in the HTML report, a source file name containing a double quote (legal
+  on POSIX) wasn't escaped where it's dropped into the ``href`` of the index
+  and prev/next links, so it could close the attribute early and inject markup.
+  Page URLs are now escaped. Thanks, `Rajath Mohare <pull 2227_>`_.
+
+- Fix: the LCOV report wrote file names and other fields into its
+  line-oriented records without neutralizing control characters. A measured
+  file whose name contained a newline (legal on POSIX) could forge extra
+  records, inflating the coverage seen by tools that read the report. Control
+  characters in a field are now replaced. Thanks, `Rajath Mohare <pull
+  2226_>`_.
+
+- Wheels are now provided for Python 3.15.
+
+.. _pull 2226: https://github.com/coveragepy/coveragepy/pull/2226
+.. _pull 2227: https://github.com/coveragepy/coveragepy/pull/2227
+
+
+.. _changes_7-15-3:
+
+Version 7.15.3 — 2026-08-02
+---------------------------
+
+- Fix: the sysmon core is incompatible with dynamic contexts. Previously, the
+  combination would be prevented when read from the coverage.py configuration.
+  But using the context API as pytest-cov does, contexts would be silently
+  dropped. Now a warning is issued, thanks to `Jisang Han <pull 2234_>`_.
+  Closes `issue 2200`_.
+
+- A performance improvement in the low-level line number bookkeeping when
+  combining data files, thanks to `Kevin Turcios <pull 2239_>`_.
+
+- Performance improvement in HTML reporting by reducing the number of times
+  files have to be parsed, thanks to `Kevin Turcios <pull 2240_>`_.
+
+.. _issue 2200: https://github.com/coveragepy/coveragepy/issues/2200
+.. _pull 2234: https://github.com/coveragepy/coveragepy/pull/2234
+.. _pull 2239: https://github.com/coveragepy/coveragepy/pull/2239
+.. _pull 2240: https://github.com/coveragepy/coveragepy/pull/2240
+
+
+.. _changes_7-15-2:
+
+Version 7.15.2 — 2026-07-15
+---------------------------
+
+- Fix: one of the performance improvements in 7.15.1 (pull 2215) dramatically
+  increased memory use during reporting for large projects. Now we use a
+  different approach that is both faster and slimmer than 7.15.0. Fixes `issue
+  2229`_.
+
+.. _issue 2229:  https://github.com/coveragepy/coveragepy/issues/2229
+
+
+.. _changes_7-15-1:
+
+Version 7.15.1 — 2026-07-12
+---------------------------
+
+- Fix: in the HTML report with ``show_contexts`` enabled, a context label
+  containing ``</script>`` (for example a parametrized pytest node id) could
+  close the inline ``<script>`` element in a file page early, injecting markup.
+  Context labels are now fully escaped. Thanks, `Rajath Mohare <pull 2224_>`_.
+
+- A number of performance improvements thanks to Paul Kehrer, in pull requests
+  `2213 <pull 2213_>`_, `2214 <pull 2214_>`_, `2215 <pull 2215_>`_, `2216
+  <pull 2216_>`_, `2218 <pull 2218_>`_, `2220 <pull 2220_>`_, and `2221 <pull
+  2221_>`_.
+
+.. _pull 2213: https://github.com/coveragepy/coveragepy/pull/2213
+.. _pull 2214: https://github.com/coveragepy/coveragepy/pull/2214
+.. _pull 2215: https://github.com/coveragepy/coveragepy/pull/2215
+.. _pull 2216: https://github.com/coveragepy/coveragepy/pull/2216
+.. _pull 2218: https://github.com/coveragepy/coveragepy/pull/2218
+.. _pull 2220: https://github.com/coveragepy/coveragepy/pull/2220
+.. _pull 2221: https://github.com/coveragepy/coveragepy/pull/2221
+.. _pull 2224: https://github.com/coveragepy/coveragepy/pull/2224
+
+.. _changes_7-15-0:
+
+Version 7.15.0 — 2026-07-02
+---------------------------
+
+- Since 7.14.0, reporting commands implicitly combine parallel data files. Now
+  those commands have a new option ``--keep-combined`` to retain the data files
+  after combining them instead of the default, which is to delete them.
+  Finishes `issue 2198`_.
+
+- Fix: the LCOV report would incorrectly count excluded functions as uncovered,
+  as described in `issue 2205`_. This is now fixed thanks to `Martin Kuntz
+  Jacobsen <pull 2206_>`_.
+
+- When running your program, coverage now correctly sets
+  ``yourmodule.__spec__.loader`` as `strongly recommended <--loader--_>`_,
+  avoiding the deprecation warning described in `issue 2208`_. Thanks, `A5rocks
+  <pull 2209_>`_.
+
+- Fix: with Python 3.10, running with the ``-I`` (isolated mode) option didn't
+  correctly omit the current directory from the module search path, as
+  described in `issue 2103`_. That is now fixed thanks to `Ilia Sorokin <pull
+  2211_>`_.
+
+.. _--loader--: https://docs.python.org/3/reference/datamodel.html#module.__loader__
+.. _issue 2103:  https://github.com/coveragepy/coveragepy/issues/2103
+.. _issue 2198:  https://github.com/coveragepy/coveragepy/issues/2198
+.. _issue 2205:  https://github.com/coveragepy/coveragepy/issues/2205
+.. _pull 2206: https://github.com/coveragepy/coveragepy/pull/2206
+.. _issue 2208:  https://github.com/coveragepy/coveragepy/issues/2208
+.. _pull 2209: https://github.com/coveragepy/coveragepy/pull/2209
+.. _pull 2211: https://github.com/coveragepy/coveragepy/pull/2211
+
+
+.. _changes_7-14-3:
+
+Version 7.14.3 — 2026-06-22
+---------------------------
+
 - Fix: the default ``...`` exclusion rule now also matches function bodies
   whose closing return-type bracket is on its own line (for example, after a
   long ``-> dict[ ... ]`` annotation that a formatter has split over multiple
-  lines). Closes `issue 2185`_ via `pull 2196`_.
+  lines). Closes `issue 2185`_, thanks `Mengjia Shang <pull 2196_>`_.
+
+- Fix: On 3.13t, we incorrectly issued ``Couldn't import C tracer`` errors.
+  We can't import the C tracer because in 7.14.2 we stopped shipping compiled
+  wheels for 3.13t. Thanks, `Hugo van Kemenade <pull 2203_>`_.
 
 .. _issue 2185: https://github.com/coveragepy/coveragepy/issues/2185
 .. _pull 2196: https://github.com/coveragepy/coveragepy/pull/2196
+.. _pull 2203: https://github.com/coveragepy/coveragepy/pull/2203
 
-
-.. start-releases
 
 .. _changes_7-14-2:
 
@@ -2465,7 +2975,7 @@ Version 5.3 — 2020-09-13
 .. _issue 1011: https://github.com/coveragepy/coveragepy/issues/1011
 
 
-.. endchangesinclude
+.. scriv-end-here
 
 Older changes
 -------------
