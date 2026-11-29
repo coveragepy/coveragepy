@@ -7,15 +7,20 @@ from __future__ import annotations
 
 import fnmatch
 import glob
+import importlib.abc
+import importlib.machinery
+import importlib.util
 import os
 import os.path
 import re
 import shutil
 import sys
 import textwrap
-from collections.abc import Callable, Iterable
+import threading
+import types
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import chdir
-from typing import cast
+from typing import Any, cast
 from unittest import mock
 
 import pytest
@@ -25,6 +30,7 @@ from coverage import Coverage, env
 from coverage.data import line_counts, sorted_lines
 from coverage.exceptions import ConfigError, CoverageException, NoDataError, NoSource
 from coverage.files import abs_file, relative_filename
+from coverage.inorout import file_and_path_for_module
 from coverage.misc import first, import_local_file
 from coverage.types import FilePathClasses, FilePathType, TCovKwargs
 from tests import testenv
@@ -1841,3 +1847,220 @@ class EnsureDirErrorTest(CoverageTest):
         cov = self.measured_cov()
         with pytest.raises(CoverageException, match=self.blocked_msg("annotated files:")):
             cov.annotate(directory="blocker")
+
+
+class FileAndPathForModuleTest(CoverageTest):
+    """Tests for non-importing module resolution in InOrOut."""
+
+    def test_source_pkgs_dotted_does_not_import_parent(self) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2189
+        # Specifying a dotted source_pkgs entry must not import the parent
+        # package (and then delete it from sys.modules), which breaks packages
+        # whose __init__.py has one-time initialization such as nanobind/PyO3
+        # C extensions.
+        self.make_file(
+            "no_preinit/__init__.py",
+            """\
+            import os
+            marker = os.path.join(os.path.dirname(__file__), "init_runs.txt")
+            with open(marker, "a", encoding="utf-8") as f:
+                f.write("init\\n")
+            """,
+        )
+        self.make_file(
+            "no_preinit/sub.py",
+            """\
+            def answer():
+                return 42
+            """,
+        )
+
+        cov = coverage.Coverage(source_pkgs=["no_preinit.sub"])
+        with cov.collect():
+            assert "no_preinit" not in sys.modules
+            assert not os.path.exists("no_preinit/init_runs.txt")
+            import no_preinit.sub  # pylint: disable=import-error
+
+            assert no_preinit.sub.answer() == 42
+
+        with open("no_preinit/init_runs.txt", encoding="utf-8") as f:
+            assert f.read().splitlines() == ["init"]
+
+        data = cov.get_data()
+        measured = self.get_measured_filenames(data)
+        assert "sub.py" in measured
+        assert sorted_lines(data, measured["sub.py"]) == [1, 2]
+
+    def test_sys_path_change_does_not_delete_concurrent_import(self) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2247
+        # Rebuilding sys.path-dependent matchers inside should_trace must not
+        # remove modules that another thread is concurrently importing.
+        in_find_spec = threading.Event()
+        in_exec_module = threading.Event()
+        finish_find_spec = threading.Event()
+        finish_exec_module = threading.Event()
+
+        class SlowLoader(importlib.abc.Loader):
+            """A loader that pauses while its module is registered in sys.modules."""
+
+            def create_module(self, spec: importlib.machinery.ModuleSpec) -> None:
+                return None
+
+            def exec_module(self, _module: types.ModuleType) -> None:
+                """Pause until released."""
+                in_exec_module.set()
+                finish_exec_module.wait(10)
+
+        class CoordinatingFinder(importlib.abc.MetaPathFinder):
+            """Coordinates the interleaving between the two threads."""
+
+            def find_spec(
+                self,
+                fullname: str,
+                _path: Sequence[str] | None,
+                _target: types.ModuleType | None = None,
+            ) -> importlib.machinery.ModuleSpec | None:
+                """Return a slow loader for the victim, pause on the source_pkg lookup."""
+                if fullname == "victim_slow_2247":
+                    return importlib.util.spec_from_loader(fullname, SlowLoader())
+                if fullname == "nonexistent_source_pkg_2247":
+                    in_find_spec.set()
+                    finish_find_spec.wait(10)
+                return None
+
+        worker_exc: BaseException | None = None
+
+        def worker() -> None:
+            nonlocal worker_exc
+            if not in_find_spec.wait(10):
+                return
+            try:
+                importlib.import_module("victim_slow_2247")
+            except BaseException as exc:  # pylint: disable=broad-exception-caught
+                worker_exc = exc
+
+        finder = CoordinatingFinder()
+        sys.meta_path.insert(0, finder)
+        try:
+            cov = coverage.Coverage(source_pkgs=["nonexistent_source_pkg_2247"])
+            finish_find_spec.set()
+            with cov.collect():
+                pass
+            finish_find_spec.clear()
+            in_find_spec.clear()
+
+            thread = threading.Thread(target=worker)
+            thread.start()
+            try:
+                sys.path.append("/nonexistent_dir_2247")
+
+                # Let the worker reach exec_module before should_trace finishes
+                # looking up source_pkgs.
+                def release_when_worker_in_exec() -> None:
+                    in_exec_module.wait(10)
+                    finish_find_spec.set()
+
+                releaser = threading.Thread(target=release_when_worker_in_exec)
+                releaser.start()
+                assert cov._inorout is not None
+                cov._inorout.should_trace("/some/module.py", None)
+                releaser.join(10)
+            finally:
+                finish_find_spec.set()
+                finish_exec_module.set()
+                thread.join(10)
+
+            assert worker_exc is None
+            assert "victim_slow_2247" in sys.modules
+        finally:
+            sys.meta_path.remove(finder)
+            sys.modules.pop("victim_slow_2247", None)
+
+    def test_file_and_path_for_module_cases(self) -> None:
+        self.make_file("fp_pkg/__init__.py", "raise AssertionError('must not import')\n")
+        self.make_file("fp_pkg/sub/__init__.py", "raise AssertionError('must not import')\n")
+        self.make_file("fp_pkg/sub/leaf.py", "x = 1\n")
+        self.make_file("fp_ns/child.py", "y = 2\n")
+        self.make_file("fp_plain.py", "z = 3\n")
+
+        # Invalid / empty names.
+        assert file_and_path_for_module("") == (None, [])
+        assert file_and_path_for_module(".fp_pkg") == (None, [])
+        assert file_and_path_for_module("fp_pkg.") == (None, [])
+        assert file_and_path_for_module("fp_pkg..sub") == (None, [])
+
+        # Nested package & leaf resolved without importing anything.
+        fname, path = file_and_path_for_module("fp_pkg.sub.leaf")
+        assert fname == abs_file("fp_pkg/sub/leaf.py")
+        assert path == []
+        assert "fp_pkg" not in sys.modules
+        assert "fp_pkg.sub" not in sys.modules
+
+        # Namespace package and submodule inside it.
+        ns_fname, ns_path = file_and_path_for_module("fp_ns")
+        assert ns_fname is None
+        assert set(ns_path) == {abs_file("fp_ns")}
+        child_fname, child_path = file_and_path_for_module("fp_ns.child")
+        assert child_fname == abs_file("fp_ns/child.py")
+        assert child_path == []
+        assert "fp_ns" not in sys.modules
+
+        # Non-existent module, non-package parent, missing child.
+        assert file_and_path_for_module("no_such_pkg_xyz") == (None, [])
+        assert file_and_path_for_module("no_such_pkg_xyz.sub") == (None, [])
+        assert file_and_path_for_module("fp_plain.sub") == (None, [])
+        assert file_and_path_for_module("fp_pkg.no_such_sub") == (None, [])
+
+        # Already-imported target module and already-imported parent package.
+        fake_parent = types.ModuleType("fake_loaded_pkg")
+        fake_parent.__path__ = [abs_file("fp_pkg")]
+        fake_leaf = types.ModuleType("fake_loaded_leaf")
+        fake_leaf.__spec__ = importlib.machinery.ModuleSpec(
+            "fake_loaded_leaf", loader=None, origin="/fake/leaf.py"
+        )
+        fake_no_spec = types.ModuleType("fake_no_spec")
+        fake_no_spec.__spec__ = None
+        fake_non_pkg = types.ModuleType("fake_non_pkg")
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fake_loaded_pkg": fake_parent,
+                "fake_loaded_leaf": fake_leaf,
+                "fake_no_spec": fake_no_spec,
+                "fake_non_pkg": fake_non_pkg,
+                "fake_blocked": None,
+            },
+        ):
+            assert file_and_path_for_module("fake_loaded_leaf") == ("/fake/leaf.py", [])
+            assert file_and_path_for_module("fake_no_spec") == (None, [])
+            assert file_and_path_for_module("fake_blocked") == (None, [])
+            assert file_and_path_for_module("fake_blocked.sub") == (None, [])
+            assert file_and_path_for_module("fake_non_pkg.sub") == (None, [])
+            sub_fname, sub_path = file_and_path_for_module("fake_loaded_pkg.sub")
+            assert sub_fname == abs_file("fp_pkg/sub/__init__.py")
+            assert sub_path == [abs_file("fp_pkg/sub")]
+
+        # Legacy meta_path finder without find_spec is skipped; raising finder is caught.
+        class LegacyFinder:
+            """Finder without find_spec."""
+
+        class BrokenFinder:
+            """Finder whose find_spec raises."""
+
+            def find_spec(self, *_args: Any) -> None:
+                """Always raise."""
+                raise RuntimeError("boom")
+
+        sys.meta_path.insert(0, LegacyFinder())  # type: ignore[arg-type]
+        try:
+            fname2, _ = file_and_path_for_module("fp_plain")
+            assert fname2 == abs_file("fp_plain.py")
+        finally:
+            sys.meta_path.pop(0)
+
+        sys.meta_path.insert(0, BrokenFinder())
+        try:
+            assert file_and_path_for_module("fp_plain") == (None, [])
+        finally:
+            sys.meta_path.pop(0)

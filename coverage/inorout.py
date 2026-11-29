@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import glob
-import importlib.util
 import inspect
 import itertools
 import os
@@ -14,14 +13,14 @@ import os.path
 import sys
 import sysconfig
 import traceback
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from types import FrameType, ModuleType
 from typing import TYPE_CHECKING, Any, cast
 
 from coverage import env
 from coverage.disposition import FileDisposition, disposition_init
-from coverage.exceptions import ConfigError, CoverageException, PluginError
+from coverage.exceptions import ConfigError, PluginError
 from coverage.files import (
     GlobMatcher,
     ModuleMatcher,
@@ -30,11 +29,13 @@ from coverage.files import (
     find_python_files,
     prep_patterns,
 )
-from coverage.misc import isolate_module, sys_modules_saved
+from coverage.misc import isolate_module
 from coverage.python import source_for_file, source_for_morf
 from coverage.types import TDebugCtl, TFileDisposition, TMorf, TWarnFn
 
 if TYPE_CHECKING:
+    from importlib.machinery import ModuleSpec
+
     from coverage.config import CoverageConfig
     from coverage.plugin_support import Plugins
 
@@ -103,25 +104,66 @@ def module_has_file(mod: ModuleType) -> bool:
     return os.path.exists(mod__file__)
 
 
+_MISSING = object()
+
+
+def _find_spec_on_meta_path(
+    fullname: str,
+    search_path: Sequence[str] | None,
+) -> ModuleSpec | None:
+    """Find a module spec via `sys.meta_path` without importing parent packages."""
+    for finder in list(sys.meta_path):
+        find_spec = getattr(finder, "find_spec", None)
+        if find_spec is None:
+            continue
+        spec: ModuleSpec | None = find_spec(fullname, search_path, None)
+        if spec is not None:
+            return spec
+    return None
+
+
 def file_and_path_for_module(modulename: str) -> tuple[str | None, list[str]]:
-    """Find the file and search path for `modulename`.
+    """Find the file and search path for `modulename` without importing it.
+
+    Unlike `importlib.util.find_spec`, this walks dotted names through
+    `sys.meta_path` using each parent spec's `submodule_search_locations`,
+    so parent packages are never imported and `sys.modules` is never modified.
 
     Returns:
         filename: The filename of the module, or None.
         path: A list (possibly empty) of directories to find submodules in.
 
     """
-    filename = None
-    path = []
+    parts = modulename.split(".")
+    if not all(parts):
+        return None, []
+
+    spec: ModuleSpec | None = None
     try:
-        spec = importlib.util.find_spec(modulename)
+        mod = sys.modules.get(modulename, _MISSING)
+        if mod is not _MISSING:
+            spec = getattr(mod, "__spec__", None)
+        else:
+            search_path: Sequence[str] | None = None
+            for i in range(1, len(parts)):
+                parent_name = ".".join(parts[:i])
+                parent_mod = sys.modules.get(parent_name, _MISSING)
+                if parent_mod is not _MISSING:
+                    search_path = getattr(parent_mod, "__path__", None)
+                else:
+                    parent_spec = _find_spec_on_meta_path(parent_name, search_path)
+                    search_path = (
+                        parent_spec.submodule_search_locations if parent_spec is not None else None
+                    )
+                if search_path is None:
+                    return None, []
+            spec = _find_spec_on_meta_path(modulename, search_path)
     except Exception:
-        pass
-    else:
-        if spec is not None:
-            filename = spec.origin
-            path = list(spec.submodule_search_locations or ())
-    return filename, path
+        return None, []
+
+    if spec is None:
+        return None, []
+    return spec.origin, list(spec.submodule_search_locations or ())
 
 
 def _add_sysconfig_paths(paths: set[str], path_names: list[str]) -> None:
@@ -321,43 +363,43 @@ class InOrOut:
         """
         self._debug("sys.path:" + "".join(f"\n    {_dir_detail(d)}" for d in sys.path))
 
-        self.third_paths = set()
-        _add_third_party_paths(self.third_paths)
-        self.third_match = TreeMatcher(self.third_paths, "third", "Third-party lib", self._debug)
+        third_paths: set[str] = set()
+        _add_third_party_paths(third_paths)
+        third_match = TreeMatcher(third_paths, "third", "Third-party lib", self._debug)
 
         # Check if the source we want to measure has been installed as a
         # third-party package.
         # Is the source inside a third-party area?
-        self.source_in_third_paths = set()
-        with sys_modules_saved():
-            for pkg in self.source_pkgs:
-                try:
-                    modfile, path = file_and_path_for_module(pkg)
-                    self._debug(f"Imported source package {pkg!r} as {modfile!r}")
-                except CoverageException as exc:
-                    self._debug(f"Couldn't import source package {pkg!r}: {exc}")
-                    continue
-                if modfile:
-                    if self.third_match.match(modfile):
+        source_in_third_paths: set[str] = set()
+        for pkg in self.source_pkgs:
+            modfile, path = file_and_path_for_module(pkg)
+            self._debug(f"Found source package {pkg!r} as {modfile!r}")
+            if modfile:
+                if third_match.match(modfile):
+                    self._debug(
+                        f"Source in third-party: source_pkg {pkg!r} at {modfile!r}",
+                    )
+                    source_in_third_paths.add(canonical_path(source_for_file(modfile)))
+            else:
+                for pathdir in path:
+                    if third_match.match(pathdir):
                         self._debug(
-                            f"Source in third-party: source_pkg {pkg!r} at {modfile!r}",
+                            f"Source in third-party: {pkg!r} path directory at {pathdir!r}",
                         )
-                        self.source_in_third_paths.add(canonical_path(source_for_file(modfile)))
-                else:
-                    for pathdir in path:
-                        if self.third_match.match(pathdir):
-                            self._debug(
-                                f"Source in third-party: {pkg!r} path directory at {pathdir!r}",
-                            )
-                            self.source_in_third_paths.add(pathdir)
+                        source_in_third_paths.add(pathdir)
 
         for src in self.source_dirs:
-            if self.third_match.match(src):
+            if third_match.match(src):
                 self._debug(f"Source in third-party: source directory {src!r}")
-                self.source_in_third_paths.add(src)
-        self.source_in_third_match = TreeMatcher(
-            self.source_in_third_paths, "source_in_third", "Source in third-party", self._debug
+                source_in_third_paths.add(src)
+        source_in_third_match = TreeMatcher(
+            source_in_third_paths, "source_in_third", "Source in third-party", self._debug
         )
+
+        self.third_paths = third_paths
+        self.third_match = third_match
+        self.source_in_third_paths = source_in_third_paths
+        self.source_in_third_match = source_in_third_match
 
     def should_trace(self, filename: str, frame: FrameType | None = None) -> TFileDisposition:
         """Decide whether to trace execution in `filename`, with a reason.
