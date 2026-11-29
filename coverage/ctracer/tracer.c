@@ -554,7 +554,6 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
             goto error;
         }
 
-        Py_XDECREF(self->pcur_entry->file_data);
         self->pcur_entry->file_data = file_data;
         self->pcur_entry->file_tracer = file_tracer;
 
