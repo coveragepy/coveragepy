@@ -817,7 +817,10 @@ class IncrementalChecker:
             self.globals = these_globals
 
     def can_skip_file(
-        self, data: CoverageData, ftr: FileToReport, show_contexts: bool = False
+        self,
+        data: CoverageData,
+        ftr: FileToReport,
+        show_contexts: bool = False,
     ) -> bool:
         """Can we skip reporting this file?
 
