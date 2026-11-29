@@ -266,7 +266,7 @@ class XmlReporter:
             branch_rate = "0"
         xclass.setAttribute("branch-rate", branch_rate)
 
-        package.elements[rel_name] = xclass
+        package.elements[filename] = xclass
         package.hits += class_hits
         package.lines += class_lines
         package.br_hits += class_br_hits
