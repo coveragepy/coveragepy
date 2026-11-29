@@ -1923,7 +1923,7 @@ class FileAndPathForModuleTest(CoverageTest):
                 """Return a slow loader for the victim, pause on the source_pkg lookup."""
                 if fullname == "victim_slow_2247":
                     return importlib.util.spec_from_loader(fullname, SlowLoader())
-                if fullname == "nonexistent_source_pkg_2247":
+                if fullname == "nonexistent_source_pkg_2247":  # pragma: part covered
                     in_find_spec.set()
                     finish_find_spec.wait(10)
                 return None
@@ -1932,11 +1932,10 @@ class FileAndPathForModuleTest(CoverageTest):
 
         def worker() -> None:
             nonlocal worker_exc
-            if not in_find_spec.wait(10):
-                return
+            assert in_find_spec.wait(10)
             try:
                 importlib.import_module("victim_slow_2247")
-            except BaseException as exc:  # pylint: disable=broad-exception-caught
+            except Exception as exc:  # pragma: only failure  # pylint: disable=broad-except
                 worker_exc = exc
 
         finder = CoordinatingFinder()
