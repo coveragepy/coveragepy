@@ -876,3 +876,49 @@ class MockingProtectionTest(CoverageTest):
         )
         out = self.run_command("coverage run --branch mock_open.py")
         assert out == "in test\nGot division by zero!\n"
+
+    def test_defend_against_mock_os_stat(self) -> None:
+        # We defend against mocking of os.stat / os.lstat, which used to break
+        # isolated os.path.exists / os.path.realpath (e.g. inside sysmon's
+        # get_multiline_map -> get_python_source).
+        # See https://github.com/coveragepy/coveragepy/issues/2099
+        self.make_file(
+            "mock_stat_target.py",
+            """\
+            def branchy(flag):
+                if flag:
+                    return 1
+                return 2
+            """,
+        )
+        self.make_file(
+            "mock_stat.py",
+            """\
+            import os
+            from unittest import mock
+
+            def test_mocked_stat():
+                with (
+                    mock.patch("os.stat", new=lambda *a, **k: 1 / 0),
+                    mock.patch("os.lstat", new=lambda *a, **k: 1 / 0),
+                ):
+                    import mock_stat_target
+                    print("branchy:", mock_stat_target.branchy(True))
+                    try:
+                        os.stat("somefile")
+                    except ZeroDivisionError as e:
+                        print(f"Got {e}!")
+
+            test_mocked_stat()
+            """,
+        )
+        self.make_file(
+            ".coveragerc",
+            """\
+            [run]
+            branch = True
+            disable_warnings = no-sysmon,no-ctracer
+            """,
+        )
+        out = self.run_command("coverage run --branch mock_stat.py")
+        assert out == "branchy: 1\nGot division by zero!\n"

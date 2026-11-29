@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import sys
+import types
 from typing import Any
 from unittest import mock
 
@@ -13,10 +14,12 @@ import pytest
 
 from coverage.exceptions import CoverageException
 from coverage.misc import (
+    ISOLATED_MODULES,
     Hasher,
     file_be_gone,
     human_sorted,
     human_sorted_items,
+    isolate_module,
     stdout_link,
     substitute_variables,
 )
@@ -187,3 +190,56 @@ def test_stdout_link_with_fake_stdout() -> None:
     with mock.patch.object(sys, "stdout", object()):
         link = stdout_link("some text", "some url")
     assert link == "some text"
+
+
+def test_isolate_module_rebinds_submodule_functions() -> None:
+    parent = types.ModuleType("_cov_test_iso_parent")
+    sub = types.ModuleType("_cov_test_iso_sub")
+    external = types.ModuleType("_cov_test_iso_ext")
+
+    exec(
+        "def low_level(x, *, suffix='!'):\n    return f'{x}{suffix}'\n",
+        parent.__dict__,
+    )
+    exec(
+        "def helper(x):\n    return parent.low_level(x)\n",
+        sub.__dict__,
+    )
+    exec(
+        "def ext_fn():\n    return 'ext'\n",
+        external.__dict__,
+    )
+    sub.__dict__["parent"] = parent
+    sub.__dict__["sys"] = sys
+    parent.__dict__["sub"] = sub
+    parent.__dict__["helper"] = sub.__dict__["helper"]
+    parent.__dict__["ext_fn"] = external.__dict__["ext_fn"]
+    parent.__dict__["sys"] = sys
+
+    with mock.patch.dict(
+        sys.modules,
+        {
+            parent.__name__: parent,
+            sub.__name__: sub,
+            external.__name__: external,
+        },
+    ):
+        try:
+            iso_parent = isolate_module(parent)
+            # Second call hits the cache.
+            assert isolate_module(parent) is iso_parent
+            # sys is not isolated; external function is left untouched.
+            assert iso_parent.sys is sys
+            assert iso_parent.ext_fn is external.__dict__["ext_fn"]
+            assert iso_parent.ext_fn() == "ext"
+
+            # Mutating the original module does not affect isolated functions
+            # or submodule functions that call back into the parent module.
+            parent.__dict__["low_level"] = lambda *_a, **_k: "mocked"
+            assert parent.low_level("ok") == "mocked"
+            assert iso_parent.low_level("ok") == "ok!"
+            assert iso_parent.helper("ok") == "ok!"
+            assert iso_parent.sub.helper("ok") == "ok!"
+        finally:
+            ISOLATED_MODULES.pop(parent, None)
+            ISOLATED_MODULES.pop(sub, None)

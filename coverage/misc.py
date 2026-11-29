@@ -35,19 +35,32 @@ ISOLATED_MODULES: dict[ModuleType, ModuleType] = {}
 def isolate_module(mod: ModuleType) -> ModuleType:
     """Copy a module so that we are isolated from aggressive mocking.
 
-    If a test suite mocks os.path.exists (for example), and then we need to use
-    it during the test, everything will get tangled up if we use their mock.
-    Making a copy of the module when we import it will isolate coverage.py from
-    those complications.
+    If a test suite mocks os.path.exists or os.stat (for example), and then we
+    need to use it during the test, everything will get tangled up if we use
+    their mock. Making a copy of the module when we import it will isolate
+    coverage.py from those complications.
     """
     if mod not in ISOLATED_MODULES:
         new_mod = types.ModuleType(mod.__name__)
         ISOLATED_MODULES[mod] = new_mod
         for name in dir(mod):
             value = getattr(mod, name)
-            if isinstance(value, types.ModuleType):
+            if isinstance(value, types.ModuleType) and value is not sys:
                 value = isolate_module(value)
             setattr(new_mod, name, value)
+        for name, value in list(vars(new_mod).items()):
+            if isinstance(value, types.FunctionType):
+                owner = sys.modules.get(value.__module__)
+                if owner in ISOLATED_MODULES and value.__globals__ is owner.__dict__:
+                    new_fn = types.FunctionType(
+                        value.__code__,
+                        ISOLATED_MODULES[owner].__dict__,
+                        value.__name__,
+                        value.__defaults__,
+                        value.__closure__,
+                    )
+                    new_fn.__kwdefaults__ = value.__kwdefaults__
+                    setattr(new_mod, name, new_fn)
     return ISOLATED_MODULES[mod]
 
 
