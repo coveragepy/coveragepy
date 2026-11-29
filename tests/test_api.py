@@ -2063,3 +2063,36 @@ class FileAndPathForModuleTest(CoverageTest):
             assert file_and_path_for_module("fp_plain") == (None, [])
         finally:
             sys.meta_path.pop(0)
+
+    def test_source_in_third_party_paths(self) -> None:
+        # Dotted source_pkgs, namespace source_pkgs, and source_dirs located
+        # inside a third-party directory are all recognized without importing.
+        self.make_file("fake_site/tp_pkg/__init__.py", "raise AssertionError('must not import')\n")
+        self.make_file("fake_site/tp_pkg/sub.py", "x = 1\n")
+        self.make_file("fake_site/tp_ns/mod.py", "y = 2\n")
+        self.make_file("fake_site/tp_dir/a.py", "z = 3\n")
+        fake_site = abs_file("fake_site")
+
+        def add_fake_third_party(paths: set[str]) -> None:
+            paths.add(fake_site)
+
+        sys.path.insert(0, fake_site)
+        try:
+            with mock.patch.object(
+                coverage.inorout,
+                "_add_third_party_paths",
+                add_fake_third_party,
+            ):
+                cov = coverage.Coverage(
+                    source_pkgs=["tp_pkg.sub", "tp_ns"],
+                    source_dirs=[abs_file("fake_site/tp_dir")],
+                )
+                cov._init_for_start()
+        finally:
+            sys.path.remove(fake_site)
+
+        assert "tp_pkg" not in sys.modules
+        assert cov._inorout is not None
+        assert abs_file("fake_site/tp_pkg/sub.py") in cov._inorout.source_in_third_paths
+        assert abs_file("fake_site/tp_ns") in cov._inorout.source_in_third_paths
+        assert abs_file("fake_site/tp_dir") in cov._inorout.source_in_third_paths
