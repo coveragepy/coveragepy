@@ -16,7 +16,6 @@ Code coverage measurement for Python.
 |  |kit| |license| |versions|
 |  |test-status| |quality-status| |docs| |metacov|
 |  |tidelift| |sponsor| |stars| |mastodon-coveragepy| |mastodon-nedbat|
-   |bluesky-nedbat|
 
 Coverage.py measures code coverage, typically during test execution. It uses
 the code analysis tools and tracing hooks provided in the Python standard
@@ -26,8 +25,8 @@ Coverage.py runs on these versions of Python:
 
 .. PYVERSIONS
 
-* Python 3.10 through 3.15 rc1, including free-threading.
-* PyPy3 versions 3.10 and 3.11.
+* Python 3.11 through 3.16.0a2, including free-threading.
+* PyPy3 version 3.11.
 
 Documentation is on `Read the Docs`_.  Code repository and issue tracker are on
 `GitHub`_.
@@ -47,12 +46,12 @@ For Enterprise
    :widths: 10 100
 
    * - |tideliftlogo|
-     - `Available as part of the Tidelift Subscription. <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme>`_
+     - `Available as part of the Tidelift Subscription. <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme>`__
        Coverage and thousands of other packages are working with
        Tidelift to deliver one enterprise subscription that covers all of the open
        source you use.  If you want the flexibility of open source and the confidence
        of commercial-grade software, this is for you.
-       `Learn more. <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme>`_
+       `Learn more. <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme>`__
 
 
 Getting Started
@@ -64,7 +63,7 @@ of the docs.
 .. _Quick Start section: https://coverage.readthedocs.io/#quick-start
 
 
-Change history
+Change History
 --------------
 
 The complete history of changes is on the `change history page`_.
@@ -85,8 +84,13 @@ Community Code of Conduct`_.
 Contributing
 ------------
 
-Found a bug? Want to help improve the code or documentation? See the
-`Contributing section`_ of the docs.
+The `Contributing section`_ of the docs has full details about contributing to
+coverage.py, but importantly:
+
+- Communicate concisely.
+- Check for pull requests in progress.
+- Include tests but don't over-mock.
+- Describe user-visible changes in a scriv changelog fragment.
 
 .. _Contributing section: https://coverage.readthedocs.io/en/latest/contributing.html
 
@@ -142,9 +146,6 @@ Licensed under the `Apache 2.0 License`_.  For details, see `NOTICE.txt`_.
 .. |mastodon-coveragepy| image:: https://img.shields.io/badge/dynamic/json?style=flat&labelColor=450657&logo=mastodon&logoColor=ffffff&label=@coveragepy&query=followers_count&url=https%3A%2F%2Fhachyderm.io%2Fapi%2Fv1%2Faccounts%2Flookup%3Facct=coveragepy
     :target: https://hachyderm.io/@coveragepy
     :alt: coveragepy on Mastodon
-.. |bluesky-nedbat| image:: https://img.shields.io/badge/dynamic/json?style=flat&color=96a3b0&labelColor=3686f7&logo=icloud&logoColor=white&label=@nedbat&url=https%3A%2F%2Fpublic.api.bsky.app%2Fxrpc%2Fapp.bsky.actor.getProfile%3Factor=nedbat.com&query=followersCount
-    :target: https://bsky.app/profile/nedbat.com
-    :alt: nedbat on Bluesky
 .. |sponsor| image:: https://img.shields.io/badge/%E2%9D%A4-Sponsor%20me-brightgreen?style=flat&logo=GitHub
     :target: https://github.com/sponsors/nedbat
     :alt: Sponsor me on GitHub

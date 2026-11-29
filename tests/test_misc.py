@@ -17,7 +17,6 @@ from coverage.misc import (
     file_be_gone,
     human_sorted,
     human_sorted_items,
-    import_third_party,
     stdout_link,
     substitute_variables,
 )
@@ -146,34 +145,12 @@ def test_substitute_variables_errors(text: str) -> None:
     assert "Variable NOTHING is undefined" in str(exc_info.value)
 
 
-class ImportThirdPartyTest(CoverageTest):
-    """Test import_third_party."""
-
-    run_in_temp_dir = False
-
-    def test_success(self) -> None:
-        # Make sure we don't have pytest in sys.modules before we start.
-        del sys.modules["pytest"]
-        # Import pytest
-        mod, has = import_third_party("pytest")
-        assert has
-        # Yes, it's really pytest:
-        assert mod.__name__ == "pytest"
-        print(dir(mod))
-        assert all(hasattr(mod, name) for name in ["skip", "mark", "raises", "warns"])
-        # But it's not in sys.modules:
-        assert "pytest" not in sys.modules
-
-    def test_failure(self) -> None:
-        _, has = import_third_party("xyzzy")
-        assert not has
-        assert "xyzzy" not in sys.modules
-
-
 HUMAN_DATA = [
     ("z1 a2z a01 a2a a3 a1", "a01 a1 a2a a2z a3 z1"),
     ("a10 a9 a100 a1", "a1 a9 a10 a100"),
     ("4.0 3.10-win 3.10-mac 3.9-mac 3.9-win", "3.9-mac 3.9-win 3.10-mac 3.10-win 4.0"),
+    (f"a{'1' * 4400}z a1z", f"a1z a{'1' * 4400}z"),
+    ("a1²b a1b", "a1b a1²b"),
 ]
 
 
