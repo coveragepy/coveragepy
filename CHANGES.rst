@@ -40,7 +40,7 @@ Version 7.17.5 — 2026-11-23
   local files can't replace other modules.
 
 - Fix: local plugins interfered with ``erase`` and ``combine`` as reported in
-  `issue 1726`_. This is now fixed (`pull 2253`_).
+  `issue 1726`_ and `issue 1979`_. This is now fixed (`pull 2253`_).
 
 - Fix: with the sysmon core on Python 3.14, starting and stopping a second
   Coverage object stopped the first one from measuring code it had already
@@ -61,6 +61,7 @@ Version 7.17.5 — 2026-11-23
   (`pull 2396`_).
 
 .. _issue 1726: https://github.com/coveragepy/coveragepy/issues/1726
+.. _issue 1979: https://github.com/coveragepy/coveragepy/issues/1979
 .. _pull 2253: https://github.com/coveragepy/coveragepy/pull/2253
 .. _issue 2302: https://github.com/coveragepy/coveragepy/issues/2302
 .. _issue 2358: https://github.com/coveragepy/coveragepy/issues/2358
