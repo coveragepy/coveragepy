@@ -173,7 +173,7 @@ else:
 class CodeInfo:
     """The information we want about each code object."""
 
-    file_data: TTraceFileData | None
+    file_data: TTraceFileData
     byte_to_line: dict[TOffset, TLineNo] | None
 
     # Lazily-created resolver of branch events to arcs, created on the
@@ -404,8 +404,7 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["returns"] += 1
         code_info = self.code_infos.get(id(code))
-        # code_info is not None and code_info.file_data is not None, since we
-        # wouldn't have enabled this event if they were.
+        # We only enable this event for code we've started tracing.
         last_line = code_info.byte_to_line.get(instruction_offset)  # type: ignore
         if last_line is not None:
             arc = (last_line, -code.co_firstlineno)
@@ -424,10 +423,8 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["line_lines"] += 1
         code_info = self.code_infos.get(id(code))
-        # It should be true that code_info is not None and code_info.file_data
-        # is not None, since we wouldn't have enabled this event if they were.
-        # But somehow code_info can be None here, so we have to check.
-        if code_info is not None and code_info.file_data is not None:
+        # Somehow code_info can be None here, so we have to check.
+        if code_info is not None:
             code_info.file_data.add(line_number)  # type: ignore
         # log(f"adding {line_number=}")
         return DISABLE
@@ -438,8 +435,6 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["line_arcs"] += 1
         code_info = self.code_infos[id(code)]
-        # code_info is not None and code_info.file_data is not None, since we
-        # wouldn't have enabled this event if they were.
         arc = (line_number, line_number)
         code_info.file_data.add(arc)  # type: ignore
 
@@ -465,8 +460,6 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["branches"] += 1
         code_info = self.code_infos[id(code)]
-        # code_info is not None and code_info.file_data is not None, since we
-        # wouldn't have enabled this event if they were.
         resolver = code_info.branch_resolver
         if resolver is None:
             if self.stats is not None:

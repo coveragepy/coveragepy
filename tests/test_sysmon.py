@@ -22,13 +22,17 @@ MULTI_MAP = {1: 1, 2: 1, 3: 1, 4: 1}
 
 @pytest.mark.skipif(not testenv.SYS_MON, reason="Requires the sysmon core")
 def test_untraced_code_is_not_retained() -> None:
-    with Coverage(data_file=None).collect():
+    def code_is_retained() -> bool:
         code = compile("x = 1", "<generated>", "exec")
         code_ref = weakref.ref(code)
-        exec(code, {})
-        del code
-        gc.collect()
-        assert code_ref() is None
+        cov = Coverage(data_file=None)
+        with cov.collect():
+            exec(code, {})
+            del code
+            gc.collect()
+            return code_ref() is not None
+
+    assert not code_is_retained()
 
 
 class ComputeMultilineMapTest(CoverageTest):
