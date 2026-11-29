@@ -9,6 +9,7 @@ on:
       - main
       - nedbat/*
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 defaults:
