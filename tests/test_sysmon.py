@@ -82,6 +82,7 @@ class RecordBranchArcTest(CoverageTest):
     """Tests of SysMonitor's branch-arc bookkeeping."""
 
     def make_code_info(self) -> CodeInfo:
+        """Make a CodeInfo with an empty arc set, for direct bookkeeping tests."""
         return CodeInfo(tracing=True, file_data=set(), byte_to_line={}, branch_resolver=None)
 
     def test_exit_arc_commits_immediately(self) -> None:
@@ -111,8 +112,11 @@ class RecordBranchArcTest(CoverageTest):
         # rather than wait for a promotion that can never happen.
         # https://github.com/nedbat/coveragepy/pull/2319
         code_info = self.make_code_info()
+        file_data: set[tuple[int, int]] = set()
+        code_info.file_data = file_data
+        file_data.add((20, 20))  # the pre-flush has-run self-arc
         code_info.seen_lines.add(20)
-        code_info.file_data.clear()  # a flush cleared the self-arcs
+        file_data.clear()  # a flush clears the file data
         SysMonitor()._record_branch_arc(code_info, (10, 20))
         assert code_info.file_data == {(10, 20)}
         assert code_info.pending_arcs == {}
@@ -168,7 +172,7 @@ class FlushDuringBranchTest(CoverageTest):
         cov = coverage.Coverage(branch=True)
         cov.start()
         try:
-            import branches
+            import branches  # pylint: disable=import-error
 
             branches.choose(True)
             cov.save()
@@ -180,6 +184,7 @@ class FlushDuringBranchTest(CoverageTest):
             cov.stop()
         cov.save()
         arcs = cov.get_data().arcs(abs_file("branches.py"))
+        assert arcs is not None
         assert (2, 3) in arcs  # the pre-flush branch survived the flush
         assert (3, 4) in arcs  # fall-through, from before the flush
         assert (2, 4) in arcs  # the post-flush branch: not lost
