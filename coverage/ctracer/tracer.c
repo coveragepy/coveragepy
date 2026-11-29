@@ -335,7 +335,6 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
     PyObject * has_dynamic_filename = NULL;
 
     CFileDisposition * pdisp = NULL;
-    BOOL pushed = FALSE;
 
     STATS( self->stats.calls++; )
 
@@ -347,7 +346,13 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         goto error;
     }
     self->pcur_entry = &self->pdata_stack->stack[self->pdata_stack->depth];
-    pushed = TRUE;
+
+    /* The slot still holds the last frame at this depth. Reset it now, so that
+     * if anything below fails, this frame's later events record nothing.
+     */
+    Py_CLEAR(self->pcur_entry->file_data);
+    self->pcur_entry->file_tracer = Py_None;
+    self->pcur_entry->started_context = FALSE;
 
     /* See if this frame begins a new context. */
     if (self->should_start_context != Py_None && self->context == Py_None) {
@@ -373,11 +378,7 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         }
         else {
             Py_DECREF(context);
-            self->pcur_entry->started_context = FALSE;
         }
-    }
-    else {
-        self->pcur_entry->started_context = FALSE;
     }
 
     /* Check if we should trace this line. */
@@ -560,9 +561,6 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "traced");
     }
     else {
-        Py_XDECREF(self->pcur_entry->file_data);
-        self->pcur_entry->file_data = NULL;
-        self->pcur_entry->file_tracer = Py_None;
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "skipped");
     }
 
@@ -601,13 +599,6 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
     ret = RET_OK;
 
 error:
-    if (ret != RET_OK && pushed) {
-        /* Don't leave the previous frame's data in this slot: this frame's
-         * later events would record into it.
-         */
-        Py_CLEAR(self->pcur_entry->file_data);
-        self->pcur_entry->file_tracer = Py_None;
-    }
 #ifdef RESUME
     MyCode_FreeCode(pCode);
 #endif
