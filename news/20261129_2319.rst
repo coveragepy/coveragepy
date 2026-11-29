@@ -1,0 +1,9 @@
+- Fix: the sysmon core no longer records branch arcs to lines that never
+  execute.  With branch coverage on Python 3.12+, code after an ``async for``
+  loop that ended because the iterator raised was wrongly reported as
+  executed, closing `issue 2303`_.  Branch arcs are also no longer lost when
+  data is flushed mid-run (with :meth:`.Coverage.save` or
+  :meth:`.Coverage.get_data`) and a later branch targets an already-executed
+  line.
+
+.. _issue 2303: https://github.com/nedbat/coveragepy/issues/2303

@@ -187,6 +187,13 @@ class CodeInfo:
     # control unwinds past the destination line without ever running it.
     pending_arcs: dict[TLineNo, set[TLineNo]] = field(default_factory=dict)
 
+    # Lines that have run in this code object, in both their actual and
+    # de-multilined form.  Unlike the (line, line) self-arcs in file_data,
+    # this set survives a Collector.flush_data(), so branch arcs to
+    # already-run lines still commit immediately after a save() or
+    # get_data() flushes the file data.
+    seen_lines: set[TLineNo] = field(default_factory=set)
+
     # The last line seen executing in this code object, used to record
     # sequential fall-through arcs that aren't the result of a branch.
     last_line: TLineNo | None = None
@@ -463,6 +470,15 @@ class SysMonitor(Tracer):
         # wouldn't have enabled this event if they were.
         arc = (line_number, line_number)
         code_info.file_data.add(arc)  # type: ignore
+        # Remember the line as run, in both its actual and de-multilined
+        # form.  The self-arc above can't serve as the has-run marker for
+        # branch arcs across a flush: a Collector.flush_data() clears
+        # file_data, and this line's LINE event won't fire again, so the
+        # self-arc can never be re-added.
+        code_info.seen_lines.add(line_number)
+        code_info.seen_lines.add(
+            self.get_multiline_map(code.co_filename).get(line_number, line_number)
+        )
 
         # The self-arc above is later resolved to a real branch arc, but only
         # when the line has a single possible destination.  A line with a
@@ -517,9 +533,12 @@ class SysMonitor(Tracer):
         """
         assert code_info.file_data is not None
         dest = arc[1]
-        if dest < 0 or (dest, dest) in code_info.file_data:
+        if dest < 0 or dest in code_info.seen_lines:
             # Exit arcs have no line that could ever vouch for them, and
-            # back-edges point at a line that has already run.
+            # back-edges point at a line that has already run.  seen_lines,
+            # not a file_data self-arc, is the has-run marker: file_data is
+            # cleared by a flush, and a line's LINE event fires only once
+            # per code object, so the self-arc can't be re-added after one.
             code_info.file_data.add(arc)  # type: ignore
         else:
             code_info.pending_arcs.setdefault(dest, set()).add(arc[0])
