@@ -416,7 +416,7 @@ class HtmlReporter:
 
     def make_directory(self) -> None:
         """Make sure our htmlcov directory exists."""
-        ensure_dir(self.directory)
+        ensure_dir(self.directory, "HTML report")
         if not os.listdir(self.directory):
             self.directory_was_empty = True
 
@@ -866,7 +866,8 @@ class IncrementalChecker:
 
 def pair(ratio: tuple[int, int]) -> str:
     """Format a pair of numbers so JavaScript can read them in an attribute."""
-    return "{} {}".format(*ratio)
+    num, den = ratio
+    return f"{num} {den}"
 
 
 def pretty_file(filename: str) -> str:
