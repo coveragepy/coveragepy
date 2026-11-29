@@ -32,6 +32,7 @@ from coverage.debug import NoDebugging, auto_repr, file_summary
 from coverage.exceptions import ConfigError, CoverageException, DataError
 from coverage.misc import Hasher, file_be_gone, isolate_module
 from coverage.numbits import (
+    NumbitsUnionAgg,
     numbits_to_nums,
     numbits_union,
     nums_to_numbits,
@@ -805,8 +806,14 @@ class CoverageData:
                 FROM other_db.file AS other_file
             """)
 
-            # Check for tracer conflicts before proceeding
-            with con.execute("""
+            # Check for tracer conflicts before proceeding.  A file with no
+            # tracer and no measurements (touched but never executed) makes no
+            # claim about which plugin owns it, so it doesn't conflict: the
+            # other side's tracer is adopted below.
+            # We checked above that both sides measure the same way, so only one
+            # table can hold measurements.
+            measured = "arc" if (self._has_arcs or other_data._has_arcs) else "line_bits"
+            tracer_conflicts_query = f"""
                 SELECT other_file_mapped.mapped_path,
                        COALESCE(main.tracer.tracer, ''),
                        COALESCE(other_db.tracer.tracer, '')
@@ -814,8 +821,24 @@ class CoverageData:
                 LEFT JOIN main.tracer ON main.file.id = main.tracer.file_id
                 INNER JOIN other_file_mapped ON main.file.path = other_file_mapped.mapped_path
                 LEFT JOIN other_db.tracer ON other_file_mapped.other_file_id = other_db.tracer.file_id
-                WHERE COALESCE(main.tracer.tracer, '') != COALESCE(other_db.tracer.tracer, '')
-            """) as cur:
+                WHERE
+                    COALESCE(main.tracer.tracer, '') != COALESCE(other_db.tracer.tracer, '')
+                    AND NOT (
+                        COALESCE(main.tracer.tracer, '') = ''
+                        AND NOT EXISTS (
+                            SELECT 1 FROM main.{measured}
+                            WHERE file_id = main.file.id
+                        )
+                    )
+                    AND NOT (
+                        COALESCE(other_db.tracer.tracer, '') = ''
+                        AND NOT EXISTS (
+                            SELECT 1 FROM other_db.{measured}
+                            WHERE file_id = other_file_mapped.other_file_id
+                        )
+                    )
+            """
+            with con.execute(tracer_conflicts_query) as cur:
                 conflicts = list(cur)
                 if conflicts:
                     path, this_tracer, other_tracer = conflicts[0]
@@ -1145,12 +1168,11 @@ class CoverageData:
                     ids_array = ", ".join("?" * len(self._query_context_ids))
                     query += " AND context_id IN (" + ids_array + ")"
                     data += self._query_context_ids
+                combined = NumbitsUnionAgg()
                 with con.execute(query, data) as cur:
-                    bitmaps = list(cur)
-                nums = set()
-                for row in bitmaps:
-                    nums.update(numbits_to_nums(row[0]))
-                return list(nums)
+                    for (bitmap,) in cur:
+                        combined.step(bitmap)
+                return numbits_to_nums(combined.finalize())
 
     def arcs(self, filename: str) -> list[TArc] | None:
         """Get the list of arcs executed for a file.
