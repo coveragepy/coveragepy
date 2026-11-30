@@ -10,6 +10,7 @@ name: "Dependency Review"
 on:
   # The action compares a PR's base and head. On a push there's nothing to compare.
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
@@ -30,4 +31,4 @@ jobs:
           persist-credentials: false
 
       - name: "Dependency Review"
-        uses: actions/dependency-review-action@v5.0.0
+        uses: actions/dependency-review-action@v5.0.1

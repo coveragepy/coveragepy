@@ -194,6 +194,7 @@ class LcovReporter:
         """
 
         data = self.coverage.get_data()
+        data.set_query_contexts(self.coverage.config.report_contexts)
         outfile = outfile or sys.stdout
 
         if not morfs and not data.measured_files():
