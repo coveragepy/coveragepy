@@ -63,6 +63,7 @@ names of the packages for your distribution.  For example::
 
     $ sudo apt-get install python3-dev gcc
     $ sudo yum install python3-devel gcc
+    $ sudo zypper install python3-devel gcc  # SLES/openSUSE
 
 A few features of coverage.py aren't supported without the C extension, such
 as concurrency and plugins.
