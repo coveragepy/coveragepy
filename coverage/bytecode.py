@@ -107,8 +107,9 @@ RETURNS = op_set(
 )
 
 # Opcodes that do not fall through. The bytecode after them belongs to
-# another path (for example the swallowed-exception side of a with).
-NO_FALL_THROUGH = op_set("RERAISE")
+# another path (for example the swallowed-exception side of a with, or the
+# statement after a failed assert).
+NO_FALL_THROUGH = op_set("RERAISE", "RAISE_VARARGS")
 
 
 # CACHE doesn't exist in PyPy, but the branch resolver is only used
