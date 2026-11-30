@@ -77,7 +77,7 @@ Version 7.18.0 — 2026-11-29
   error was a raw traceback.  Now the error message names the file that was
   being written.
 
-- Perf: line coverage reports are faster when many measurement contexts
+- Performance: line coverage reports are faster when many measurement contexts
   cover the same file.
 
 .. _issue 867: https://github.com/coveragepy/coveragepy/issues/867
@@ -155,7 +155,7 @@ Version 7.17.4 — 2026-11-20
   the contexts for every line in the file. Now they only have the contexts for
   their own lines. Closes `issue 2374`_.
 
-- The first entry in a ``[paths]`` list is the result path, and must be an
+- Fix: The first entry in a ``[paths]`` list is the result path, and must be an
   actual file path.  If it contained wildcards, the rule could never be used
   and was silently ignored.  It is now reported as a configuration error.
   Closes `issue 1531`_.
@@ -261,8 +261,8 @@ Version 7.17.1 — 2026-11-03
 - Fix: ``--source=/`` measured no files. A file system root can't be a source
   directory, so now it is an error. Closes `issue 2291`_.
 
-- In an abundance of caution, prevent forged SQLite journal files from deleting
-  files they shouldn't.
+- Fix: In an abundance of caution, prevent forged SQLite journal files from
+  deleting files they shouldn't.
 
 .. _issue 2167: https://github.com/coveragepy/coveragepy/issues/2167
 .. _issue 2291: https://github.com/coveragepy/coveragepy/issues/2291
