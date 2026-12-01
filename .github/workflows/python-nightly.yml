@@ -8,10 +8,11 @@ on:
     branches:
       - "**/*nightly*"
   schedule:
-    # Run at 2:22am early every morning Eastern time (6/7:22 UTC)
+    # Run at 2:22am early every morning Eastern time
     # so that we get tips of CPython development tested.
     # https://crontab.guru/#22_7_%2a_%2a_%2a
-    - cron: "22 7 * * *"
+    - cron: "22 2 * * *"
+      timezone: "America/New_York"
   workflow_dispatch:
 
 defaults:
@@ -90,6 +91,7 @@ jobs:
       - name: "Build Python ${{ matrix.python-version }}-dev"
         env:
           PYVER: "${{ matrix.python-version }}-dev"
+          PYTHON_CONFIGURE_OPTS: "--disable-test-modules"
         run: |
           set -xe
           export PYENV_ROOT="$HOME/.pyenv"
