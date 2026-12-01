@@ -61,7 +61,7 @@ class AnnotateReporter:
 
         """
         self.directory = directory
-        self.coverage.get_data()
+        self.coverage.get_data().set_query_contexts(self.config.report_contexts)
         for fr, analysis in get_analysis_to_report(self.coverage, morfs):
             self.annotate_file(fr, analysis)
 
