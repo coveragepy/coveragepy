@@ -1233,6 +1233,37 @@ class XmlIncludeOmitTest(IncludeOmitTestsMixin, CoverageTest):
 class AnalysisTest(CoverageTest):
     """Test the numerical analysis of results."""
 
+    @pytest.mark.parametrize(
+        "previous_context, expected_missing",
+        [(None, []), ("two", [1]), ("absent", [1, 2])],
+    )
+    @pytest.mark.parametrize("report_fails", [False, True])
+    def test_analysis_after_context_report(
+        self,
+        previous_context: str | None,
+        expected_missing: list[int],
+        report_fails: bool,
+    ) -> None:
+        self.make_file("target.py", "a = 1\nb = 2\n")
+        filename = abs_file("target.py")
+        cov = coverage.Coverage(data_file=None)
+        data = cov.get_data()
+        data.set_context("one")
+        data.add_lines({filename: {1}})
+        data.set_context("two")
+        data.add_lines({filename: {2}})
+        if previous_context is not None:
+            data.set_query_context(previous_context)
+
+        assert cov.analysis2(filename)[3] == expected_missing
+        if report_fails:
+            with pytest.raises(NoSource, match="No source for code"):
+                cov.report(morfs=["absent.py"], contexts=["^one$"])
+        else:
+            assert cov.report(contexts=["^one$"]) == 50.0
+
+        assert cov.analysis2(filename)[3] == expected_missing
+
     def test_many_missing_branches(self) -> None:
         cov = coverage.Coverage(branch=True)
 

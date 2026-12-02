@@ -75,16 +75,17 @@ os = isolate_module(os)
 
 @contextlib.contextmanager
 def override_config(cov: Coverage, **kwargs: TConfigValueIn) -> Iterator[None]:
-    """Temporarily tweak the configuration of `cov`.
+    """Temporarily tweak the configuration of `cov` for reporting.
 
     The arguments are applied to `cov.config` with the `from_args` method.
-    At the end of the with-statement, the old configuration is restored.
+    The old configuration and data query context are restored on exit.
     """
     original_config = cov.config
     cov.config = cov.config.copy()
     try:
         cov.config.from_args(**kwargs)
-        yield
+        with cov.get_data()._preserve_query_context():
+            yield
     finally:
         cov.config = original_config
 
