@@ -714,7 +714,7 @@ def read_coverage_config(
     if env_data_file:
         config.data_file = env_data_file
 
-    # $set_env.py: COVERAGE_DEBUG - Debug options: https://coverage.rtfd.io/cmd.html#debug
+    # $set_env.py: COVERAGE_DEBUG - Debug options: https://coverage.readthedocs.io/en/latest/commands/cmd_debug.html
     debugs = os.getenv("COVERAGE_DEBUG")
     if debugs:
         config.debug.extend(d.strip() for d in debugs.split(","))
