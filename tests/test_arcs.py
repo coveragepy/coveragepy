@@ -1145,6 +1145,58 @@ class ExceptionArcTest(CoverageTest):
             branchz_missing="3-2",
         )
 
+    def test_failed_assert(self) -> None:
+        self.check_coverage(
+            """\
+            a = 1
+            try:
+                assert a == 3
+                a = 4
+            except AssertionError:
+                a = 6
+            assert a == 6
+            """,
+            lines=[1, 2, 3, 4, 5, 6, 7],
+            missing="4",
+            branchz="",
+            branchz_missing="",
+        )
+
+    def test_raise_on_if_line(self) -> None:
+        self.check_coverage(
+            """\
+            a = 1
+            try:
+                if a == 1: raise ValueError("one")
+                a = 4
+            except ValueError:
+                a = 6
+            assert a == 6
+            """,
+            lines=[1, 2, 3, 4, 5, 6, 7],
+            missing="4",
+            branchz="34 35",
+            branchz_missing="34",
+        )
+
+    def test_condition_inside_raise(self) -> None:
+        self.check_coverage(
+            """\
+            a = 1
+            try:
+                if a == 1:
+                    raise ValueError("one" if a else "none")
+                a = 5
+            except ValueError:
+                a = 7
+            assert a == 7
+            """,
+            lines=[1, 2, 3, 4, 5, 6, 7, 8],
+            missing="5",
+            branchz="34 35",
+            branchz_missing="35",
+        )
+
     def test_except_with_type(self) -> None:
         self.check_coverage(
             """\
