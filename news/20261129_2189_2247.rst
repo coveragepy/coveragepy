@@ -1,0 +1,9 @@
+- Fix: finding modules listed in ``source_pkgs`` no longer imports parent
+  packages or modifies ``sys.modules``.  Previously, specifying a dotted
+  ``source_pkgs`` entry imported the parent package and removed it from
+  ``sys.modules``, which could crash C extensions on reload (`issue 2189`_)
+  and break concurrent imports in other threads with ``KeyError``
+  (`issue 2247`_).
+
+.. _issue 2189: https://github.com/coveragepy/coveragepy/issues/2189
+.. _issue 2247: https://github.com/coveragepy/coveragepy/issues/2247
