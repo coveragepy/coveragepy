@@ -48,6 +48,21 @@ class AnnotationGoldTest(CoverageTest):
             """,
         )
 
+    def test_report_context_filter(self) -> None:
+        self.make_file("example.py", "a = 1\nb = 2\n")
+        cov = coverage.Coverage()
+        data = cov.get_data()
+        filename = os.path.abspath("example.py")
+        data.set_context("first")
+        data.add_lines({filename: [1]})
+        data.set_context("second")
+        data.add_lines({filename: [2]})
+
+        cov.annotate(contexts=["^first$"])
+        with open("example.py,cover", encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        assert lines == ["> a = 1", "! b = 2"]
+
     def test_multi(self) -> None:
         self.make_multi()
         cov = coverage.Coverage()

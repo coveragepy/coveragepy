@@ -15,7 +15,7 @@ Code coverage measurement for Python.
 
 |  |kit| |license| |versions|
 |  |test-status| |quality-status| |docs| |metacov|
-|  |tidelift| |sponsor| |stars| |mastodon-coveragepy| |mastodon-nedbat|
+|  |sponsor| |stars| |mastodon-coveragepy| |mastodon-nedbat|
 
 Coverage.py measures code coverage, typically during test execution. It uses
 the code analysis tools and tracing hooks provided in the Python standard
@@ -25,7 +25,7 @@ Coverage.py runs on these versions of Python:
 
 .. PYVERSIONS
 
-* Python 3.11 through 3.16.0a1, including free-threading.
+* Python 3.11 through 3.16.0a2, including free-threading.
 * PyPy3 version 3.11.
 
 Documentation is on `Read the Docs`_.  Code repository and issue tracker are on
@@ -33,25 +33,6 @@ Documentation is on `Read the Docs`_.  Code repository and issue tracker are on
 
 .. _Read the Docs: https://coverage.readthedocs.io/
 .. _GitHub: https://github.com/coveragepy/coveragepy
-
-
-For Enterprise
---------------
-
-.. |tideliftlogo| image:: https://nedbatchelder.com/pix/Tidelift_Logo_small.png
-   :alt: Tidelift
-   :target: https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme
-
-.. list-table::
-   :widths: 10 100
-
-   * - |tideliftlogo|
-     - `Available as part of the Tidelift Subscription. <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme>`_
-       Coverage and thousands of other packages are working with
-       Tidelift to deliver one enterprise subscription that covers all of the open
-       source you use.  If you want the flexibility of open source and the confidence
-       of commercial-grade software, this is for you.
-       `Learn more. <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme>`_
 
 
 Getting Started
@@ -63,7 +44,7 @@ of the docs.
 .. _Quick Start section: https://coverage.readthedocs.io/#quick-start
 
 
-Change history
+Change History
 --------------
 
 The complete history of changes is on the `change history page`_.
@@ -84,19 +65,15 @@ Community Code of Conduct`_.
 Contributing
 ------------
 
-Found a bug? Want to help improve the code or documentation? See the
-`Contributing section`_ of the docs.
+The `Contributing section`_ of the docs has full details about contributing to
+coverage.py, but importantly:
+
+- Communicate concisely.
+- Check for pull requests in progress.
+- Include tests but don't over-mock.
+- Describe user-visible changes in a scriv changelog fragment.
 
 .. _Contributing section: https://coverage.readthedocs.io/en/latest/contributing.html
-
-
-Security
---------
-
-To report a security vulnerability, please use the `Tidelift security
-contact`_.  Tidelift will coordinate the fix and disclosure.
-
-.. _Tidelift security contact: https://tidelift.com/security
 
 
 License
@@ -129,9 +106,6 @@ Licensed under the `Apache 2.0 License`_.  For details, see `NOTICE.txt`_.
 .. |metacov| image:: https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/nedbat/8c6980f77988a327348f9b02bbaf67f5/raw/metacov.json
     :target: https://coveragepy.github.io/metacov-reports/latest.html
     :alt: Coverage reports
-.. |tidelift| image:: https://tidelift.com/badges/package/pypi/coverage
-    :target: https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme
-    :alt: Tidelift
 .. |stars| image:: https://img.shields.io/github/stars/coveragepy/coveragepy.svg?logo=github&style=flat
     :target: https://github.com/coveragepy/coveragepy/stargazers
     :alt: GitHub stars

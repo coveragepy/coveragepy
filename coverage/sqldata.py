@@ -32,6 +32,7 @@ from coverage.debug import NoDebugging, auto_repr, file_summary
 from coverage.exceptions import ConfigError, CoverageException, DataError
 from coverage.misc import Hasher, file_be_gone, isolate_module
 from coverage.numbits import (
+    NumbitsUnionAgg,
     numbits_to_nums,
     numbits_union,
     nums_to_numbits,
@@ -270,7 +271,6 @@ class CoverageData:
         self._lock = threading.RLock()
 
         self._wrote_hash = False
-        self._hasher = Hasher()
 
         # Are we in sync with the data file?
         self._have_used = False
@@ -343,7 +343,11 @@ class CoverageData:
                 row = db.execute_one("select version from coverage_schema")
                 assert row is not None
             except Exception as exc:
-                if "no such table: coverage_schema" in str(exc):
+                if "no such table: coverage_schema" in str(exc) and not self._read_only:
+                    # There's no schema, so this is a new, empty data file.
+                    # Give it our schema to get started, unless we can only
+                    # read it: a read-only data file isn't ours to fix up, and
+                    # it might not be a coverage data file at all.
                     self._init_db(db)
                 else:
                     raise DataError(
@@ -525,7 +529,6 @@ class CoverageData:
         old_context = self._current_context
         self._current_context = context
         self._current_context_id = None
-        self._hasher.update(context)
         return old_context
 
     def _set_context_id(self) -> None:
@@ -578,9 +581,7 @@ class CoverageData:
         with self._connect() as con:
             self._set_context_id()
             for filename, linenos in line_data.items():
-                self._hasher.update(filename)
                 line_bits = nums_to_numbits(linenos)
-                self._hasher.update(line_bits)
                 file_id = self._file_id(filename, add=True)
                 query = "SELECT numbits FROM line_bits WHERE file_id = ? AND context_id = ?"
                 with con.execute(query, (file_id, self._current_context_id)) as cur:
@@ -619,8 +620,6 @@ class CoverageData:
         with self._connect() as con:
             self._set_context_id()
             for filename, arcs in arc_data.items():
-                self._hasher.update(filename)
-                self._hasher.update(arcs)
                 if not arcs:
                     continue
                 file_id = self._file_id(filename, add=True)
@@ -668,8 +667,6 @@ class CoverageData:
         self._start_using()
         with self._connect() as con:
             for filename, plugin_name in file_tracers.items():
-                self._hasher.update(filename)
-                self._hasher.update(plugin_name)
                 file_id = self._file_id(filename, add=True)
                 existing_plugin = self.file_tracer(filename)
                 if existing_plugin:
@@ -774,7 +771,12 @@ class CoverageData:
 
         with self._connect() as con:
             assert con.con is not None
-            con.con.isolation_level = "IMMEDIATE"
+            # Use a deferred transaction, not IMMEDIATE: BEGIN IMMEDIATE asks for
+            # a write lock on every attached database, and SQLite before 3.34.0
+            # refuses that for our read-only other_db.  The first statement in
+            # the transaction is a write to main anyway.
+            # https://github.com/coveragepy/coveragepy/issues/2356
+            con.con.isolation_level = "DEFERRED"
 
             # Register functions for SQLite
             register_sqlite_functions(con.con)
@@ -804,8 +806,14 @@ class CoverageData:
                 FROM other_db.file AS other_file
             """)
 
-            # Check for tracer conflicts before proceeding
-            with con.execute("""
+            # Check for tracer conflicts before proceeding.  A file with no
+            # tracer and no measurements (touched but never executed) makes no
+            # claim about which plugin owns it, so it doesn't conflict: the
+            # other side's tracer is adopted below.
+            # We checked above that both sides measure the same way, so only one
+            # table can hold measurements.
+            measured = "arc" if (self._has_arcs or other_data._has_arcs) else "line_bits"
+            tracer_conflicts_query = f"""
                 SELECT other_file_mapped.mapped_path,
                        COALESCE(main.tracer.tracer, ''),
                        COALESCE(other_db.tracer.tracer, '')
@@ -813,8 +821,24 @@ class CoverageData:
                 LEFT JOIN main.tracer ON main.file.id = main.tracer.file_id
                 INNER JOIN other_file_mapped ON main.file.path = other_file_mapped.mapped_path
                 LEFT JOIN other_db.tracer ON other_file_mapped.other_file_id = other_db.tracer.file_id
-                WHERE COALESCE(main.tracer.tracer, '') != COALESCE(other_db.tracer.tracer, '')
-            """) as cur:
+                WHERE
+                    COALESCE(main.tracer.tracer, '') != COALESCE(other_db.tracer.tracer, '')
+                    AND NOT (
+                        COALESCE(main.tracer.tracer, '') = ''
+                        AND NOT EXISTS (
+                            SELECT 1 FROM main.{measured}
+                            WHERE file_id = main.file.id
+                        )
+                    )
+                    AND NOT (
+                        COALESCE(other_db.tracer.tracer, '') = ''
+                        AND NOT EXISTS (
+                            SELECT 1 FROM other_db.{measured}
+                            WHERE file_id = other_file_mapped.other_file_id
+                        )
+                    )
+            """
+            with con.execute(tracer_conflicts_query) as cur:
                 conflicts = list(cur)
                 if conflicts:
                     path, this_tracer, other_tracer = conflicts[0]
@@ -953,21 +977,52 @@ class CoverageData:
         if os.path.exists(self._filename):
             with self._connect():
                 self._have_used = True
+        elif self._read_only:
+            # A read-only data file can't be created, so a missing one is an
+            # error now, not later when it's used.
+            raise DataError(f"Couldn't use data file {self._filename!r}: it doesn't exist")
 
-    def _data_hash(self) -> str:
-        """The short hash of the data so far, for the data file name."""
-        return base64.b64encode(self._hasher.digest(), altchars=b"01").decode()[:NHASH]
+    def _hash_data(self) -> Hasher:
+        """Hash the measurement data that is in the data file."""
+        hasher = Hasher()
+        with self._connect() as con:
+            for query in [
+                "SELECT id, path FROM file ORDER BY id",
+                "SELECT id, context FROM context ORDER BY id",
+                "SELECT file_id, context_id, numbits FROM line_bits ORDER BY file_id, context_id",
+                "SELECT file_id, context_id, fromno, tono FROM arc"
+                + " ORDER BY file_id, context_id, fromno, tono",
+                "SELECT file_id, tracer FROM tracer ORDER BY file_id",
+            ]:
+                hasher.update(query)
+                with con.execute(query) as cur:
+                    while rows := cur.fetchmany(1000):
+                        hasher.update(repr(rows))
+        return hasher
+
+    def _data_hash(self, hasher: Hasher) -> str:
+        """The short hash of the data, for the data file name."""
+        return base64.b64encode(hasher.digest(), altchars=b"01").decode()[:NHASH]
 
     def write(self) -> None:
         """Ensure the data is written to the data file."""
+        if not self._our_suffix:
+            self._debug_dataio("Writing (no-op) data file", self._filename)
+            return
+        # Hash the data in the file, not only the data added through this
+        # object. Other data can be there too: from update() or loads(), or
+        # from another CoverageData writing to this file, as nbval does with
+        # pytest-cov's data file.
+        # https://github.com/coveragepy/coveragepy/issues/2370
+        hasher = self._hash_data()
+        data_hash = self._data_hash(hasher)
         unhashed_filename = None
-        if self._our_suffix and not self._wrote_hash:
+        if not self._wrote_hash:
             unhashed_filename = self._filename
         elif (
-            self._our_suffix
-            and (m := filename_match(self._filename))
+            (m := filename_match(self._filename))
             and m["hash"]
-            and not self._filename.endswith(f".H{self._data_hash()}h")
+            and not self._filename.endswith(f".H{data_hash}h")
         ):
             # More data was recorded after the hash went into the file name.
             # Update the name, or combining would skip this file as a
@@ -978,17 +1033,16 @@ class CoverageData:
             with self._connect() as con:
                 con.execute_void(
                     "INSERT OR REPLACE INTO meta (key, value) VALUES ('hash', ?)",
-                    (self._hasher.hexdigest(),),
+                    (hasher.hexdigest(),),
                 )
             self.close()
-            data_hash = self._data_hash()
             current_filename = self._filename
             self._filename = unhashed_filename + f".H{data_hash}h"
             self._debug_dataio("Renaming data file to", self._filename)
             os.rename(current_filename, self._filename)
             self._wrote_hash = True
         else:
-            self._debug_dataio("Writing (no-op) data file", self._filename)
+            self._debug_dataio("Data file name is up to date", self._filename)
 
     def _start_using(self) -> None:
         """Call this before using the database at all."""
@@ -1043,6 +1097,15 @@ class CoverageData:
             if row is not None:
                 return row[0] or ""
             return ""  # File was measured, but no tracer associated.
+
+    @contextlib.contextmanager
+    def _preserve_query_context(self) -> Iterator[None]:
+        """Restore the current query context when the block exits."""
+        query_context_ids = self._query_context_ids
+        try:
+            yield
+        finally:
+            self._query_context_ids = query_context_ids
 
     def set_query_context(self, context: str) -> None:
         """Set a context for subsequent querying.
@@ -1114,12 +1177,11 @@ class CoverageData:
                     ids_array = ", ".join("?" * len(self._query_context_ids))
                     query += " AND context_id IN (" + ids_array + ")"
                     data += self._query_context_ids
+                combined = NumbitsUnionAgg()
                 with con.execute(query, data) as cur:
-                    bitmaps = list(cur)
-                nums = set()
-                for row in bitmaps:
-                    nums.update(numbits_to_nums(row[0]))
-                return list(nums)
+                    for (bitmap,) in cur:
+                        combined.step(bitmap)
+                return numbits_to_nums(combined.finalize())
 
     def arcs(self, filename: str) -> list[TArc] | None:
         """Get the list of arcs executed for a file.
@@ -1216,7 +1278,6 @@ class CoverageData:
                 temp_store = [row[0] for row in cur]
             with db.execute("PRAGMA compile_options") as cur:
                 copts = [row[0] for row in cur]
-            copts = textwrap.wrap(", ".join(copts), width=75)
 
         return [
             ("sqlite3_sqlite_version", sqlite3.sqlite_version),

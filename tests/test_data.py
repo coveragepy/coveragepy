@@ -285,6 +285,17 @@ class CoverageDataTest(CoverageTest):
         covdata.set_query_contexts(["other"])
         assert covdata.lines("a.py") == []
 
+    def test_overlapping_lines_across_contexts(self) -> None:
+        covdata = DebugCoverageData()
+        covdata.set_context("test_a")
+        covdata.add_lines({"a.py": {1, 8}})
+        covdata.set_context("test_b")
+        covdata.add_lines({"a.py": {8, 65}})
+
+        assert_count_equal(covdata.lines("a.py"), [1, 8, 65])
+        covdata.set_query_context("test_a")
+        assert_count_equal(covdata.lines("a.py"), [1, 8])
+
     def test_contexts_by_lineno_with_lines(self) -> None:
         covdata = DebugCoverageData()
         covdata.set_context("test_a")
@@ -533,6 +544,60 @@ class CoverageDataTest(CoverageTest):
             covdata1.update(covdata2)
 
         msg = "Conflicting file tracer name for 'p1.html': '' vs 'html.plugin'"
+        with pytest.raises(DataError, match=msg):
+            covdata2.update(covdata1)
+
+    def test_update_file_tracer_vs_touched_file(self) -> None:
+        covdata1 = DebugCoverageData(suffix="1")
+        covdata1.add_lines({"p1.html": [1, 2, 3]})
+        covdata1.add_file_tracers({"p1.html": "html.plugin"})
+
+        # A file that was touched but never executed holds no measurements, so
+        # it makes no claim about which plugin owns the file.  It shouldn't
+        # conflict with plugin-measured data for the same file, and the plugin
+        # association should survive the merge in either direction.
+        covdata2 = DebugCoverageData(suffix="2")
+        covdata2.add_lines({})
+        covdata2.touch_files(["p1.html"])
+
+        covdata1.update(covdata2)
+        assert covdata1.file_tracer("p1.html") == "html.plugin"
+
+        covdata3 = DebugCoverageData(suffix="3")
+        covdata3.add_lines({})
+        covdata3.touch_files(["p1.html"])
+
+        covdata3.update(covdata1)
+        assert covdata3.file_tracer("p1.html") == "html.plugin"
+
+    def test_update_file_tracer_vs_touched_file_arcs(self) -> None:
+        covdata1 = DebugCoverageData(suffix="1")
+        covdata1.add_arcs({"p1.html": [(-1, 1), (1, 2), (2, -1)]})
+        covdata1.add_file_tracers({"p1.html": "html.plugin"})
+
+        covdata2 = DebugCoverageData(suffix="2")
+        covdata2.add_arcs({})
+        covdata2.touch_files(["p1.html"])
+
+        covdata2.update(covdata1)
+        assert covdata2.file_tracer("p1.html") == "html.plugin"
+        assert sorted(covdata2.arcs("p1.html") or []) == [(-1, 1), (1, 2), (2, -1)]
+
+    def test_update_file_tracer_vs_touched_file_other_tracer(self) -> None:
+        covdata1 = DebugCoverageData(suffix="1")
+        covdata1.add_lines({"p1.html": [1, 2, 3]})
+        covdata1.add_file_tracers({"p1.html": "html.plugin"})
+
+        # A file touched with a different plugin is still a conflict.
+        covdata2 = DebugCoverageData(suffix="2")
+        covdata2.add_lines({})
+        covdata2.touch_files(["p1.html"], plugin_name="html.other_plugin")
+
+        msg = "Conflicting file tracer name for 'p1.html': 'html.plugin' vs 'html.other_plugin'"
+        with pytest.raises(DataError, match=msg):
+            covdata1.update(covdata2)
+
+        msg = "Conflicting file tracer name for 'p1.html': 'html.other_plugin' vs 'html.plugin'"
         with pytest.raises(DataError, match=msg):
             covdata2.update(covdata1)
 
@@ -839,15 +904,13 @@ class CoverageDataFilesTest(CoverageTest):
 
         print(debug.get_output())
 
-        assert re.search(
-            r"^"
-            + r"Closing dbs, force=True: {}\n"
+        assert re.fullmatch(
+            r"Closing dbs, force=True: {}\n"
             + r"Erasing data file '.*\.coverage' \(does not exist\)\n"
             + r"Opening data file '.*\.coverage' \(does not exist\)\n"
             + r"Initing data file '.*\.coverage' \(0 bytes, modified [-:. 0-9]+\)\n"
             + r"Writing \(no-op\) data file '.*\.coverage' \(\d+ bytes, modified [-:. 0-9]+\)\n"
-            + r"Opening data file '.*\.coverage' \(\d+ bytes, modified [-:. 0-9]+\)\n"
-            + r"$",
+            + r"Opening data file '.*\.coverage' \(\d+ bytes, modified [-:. 0-9]+\)\n",
             debug.get_output(),
         )
 
@@ -881,16 +944,15 @@ class CoverageDataFilesTest(CoverageTest):
         covdata1.add_lines(LINES_1)
         covdata1.write()
         self.assert_doesnt_exist(".coverage")
-        data_files1 = glob.glob(".coverage.*")
-        assert len(data_files1) == 1
+        self.assert_file_count(".coverage.*", 1)
 
         # Another suffix=True will choose a different name.
         covdata2 = DebugCoverageData(suffix=True)
         covdata2.add_lines(LINES_1)
         covdata2.write()
         self.assert_doesnt_exist(".coverage")
+        self.assert_file_count(".coverage.*", 2)
         data_files2 = glob.glob(".coverage.*")
-        assert len(data_files2) == 2
 
         # In addition to being different, the suffixes have the pid in them.
         assert all(str(os.getpid()) in fn for fn in data_files2)
@@ -905,8 +967,8 @@ class CoverageDataFilesTest(CoverageTest):
             covdata.write()
             covdata.add_lines(more_lines)
             covdata.write()
+        self.assert_file_count(".coverage.*", 2)
         data_files = glob.glob(".coverage.*")
-        assert len(data_files) == 2
         assert all(good_filename_match(fn)["hash"] for fn in data_files)
 
         covdata3 = DebugCoverageData()
@@ -937,6 +999,49 @@ class CoverageDataFilesTest(CoverageTest):
         covdata.write()
         assert covdata.data_filename() == data_file
         self.assert_file_count(".coverage.*", 1)
+
+    def test_true_suffix_with_data_written_by_another_object(self) -> None:
+        # nbval points a notebook kernel's Coverage at pytest-cov's parallel
+        # data file, so the kernel writes its data into a file it doesn't
+        # own. The hash in the file name has to include that data, or
+        # combining skips the file as a duplicate of a file with no data, like
+        # one from a subprocess that measured nothing, and deletes it.
+        # https://github.com/coveragepy/coveragepy/issues/2370
+        owner = DebugCoverageData(suffix=True)
+        owner.add_lines({})
+        kernel = DebugCoverageData(basename=owner.data_filename())
+        kernel.read()
+        kernel.add_lines(LINES_1)
+        kernel.write()
+        owner.write()
+
+        empty = DebugCoverageData(suffix=True)
+        empty.add_lines({})
+        empty.write()
+
+        classifier = DataFileClassifier()
+        assert classifier.classify(empty.data_filename()) == "combine"
+        assert classifier.classify(owner.data_filename()) == "combine"
+
+        covdata = DebugCoverageData()
+        combine_parallel_data(covdata)
+        assert_line_counts(covdata, SUMMARY_1)
+
+    def test_true_suffix_with_data_from_update(self) -> None:
+        # Data added with update() also has to be in the hash in the file name.
+        other = DebugCoverageData(basename="other")
+        other.add_lines(LINES_1)
+        owner = DebugCoverageData(suffix=True)
+        owner.update(other)
+        owner.write()
+
+        empty = DebugCoverageData(suffix=True)
+        empty.add_lines({})
+        empty.write()
+
+        classifier = DataFileClassifier()
+        assert classifier.classify(empty.data_filename()) == "combine"
+        assert classifier.classify(owner.data_filename()) == "combine"
 
     def test_combining(self) -> None:
         self.assert_file_count(".coverage.*", 0)
@@ -1128,6 +1233,10 @@ class CoverageDataFilesTest(CoverageTest):
         self.assert_exists("cov2/.coverage.xxx")
 
     @pytest.mark.skipif(env.WINDOWS, reason="Windows lets us delete files in read-only directories")
+    @pytest.mark.skipif(
+        not env.WINDOWS and os.geteuid() == 0,
+        reason="root can delete files in read-only directories",
+    )
     def test_hostile_journal_matches_sqlite(self) -> None:
         # hostile_journal() builds its bytes by hand.  Check them against a
         # journal SQLite writes itself.  A commit spanning two databases names
@@ -1176,6 +1285,39 @@ class CoverageDataFilesTest(CoverageTest):
         assert_line_counts(covdata2, SUMMARY_1)
         self.assert_exists("victim.txt")
         self.assert_doesnt_exist(".coverage.1")
+
+    def test_combining_with_vanishing_file(self) -> None:
+        # A process still finishing its write renames its data file after
+        # combine has listed it.  The vanished file is reported, not fatal.
+        covdata1 = DebugCoverageData(suffix="1")
+        covdata1.add_lines(LINES_1)
+        covdata1.write()
+        self.make_file(".coverage.2", "")
+
+        real_read = CoverageData.read
+
+        def renaming_read(self: CoverageData) -> None:
+            fname = self.data_filename()
+            if fname.endswith(".coverage.2") and os.path.exists(fname):
+                os.rename(fname, fname + ".Hdeadbeefh")
+            real_read(self)
+
+        warnings: list[str] = []
+        covdata2 = DebugCoverageData(warn=warnings.append)
+        with mock.patch.object(CoverageData, "read", renaming_read):
+            combine_parallel_data(covdata2)
+
+        assert_line_counts(covdata2, SUMMARY_1)
+        assert len(warnings) == 1
+        assert re.search(r"Couldn't use data file '.*\.coverage\.2': it doesn't exist", warnings[0])
+        self.assert_doesnt_exist(".coverage.1")
+        self.assert_exists(".coverage.2.Hdeadbeefh")
+
+    def test_reading_missing_read_only_file(self) -> None:
+        covdata = DebugCoverageData("nope", read_only=True)
+        msg = r"Couldn't use data file '.*nope': it doesn't exist"
+        with pytest.raises(DataError, match=msg):
+            covdata.read()
 
     def test_reading_with_hostile_journal(self) -> None:
         # The main data file has to be opened read-write, so a data file with a

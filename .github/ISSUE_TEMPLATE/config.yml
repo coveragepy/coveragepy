@@ -8,6 +8,3 @@ contact_links:
   - name: Frequently Asked Questions
     url: https://coverage.readthedocs.io/en/latest/faq.html
     about: Some common problems are described here.
-  - name: Tidelift security contact
-    url: https://tidelift.com/security
-    about: Please report security vulnerabilities here.

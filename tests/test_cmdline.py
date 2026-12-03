@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import os
 import pprint
 import re
+import sqlite3
 import sys
 import textwrap
 from collections.abc import Mapping
@@ -486,9 +488,13 @@ class CmdLineTest(BaseCmdLineTest):
         out = self.stdout()
         assert "sqlite3_sqlite_version:" in out
         assert "sqlite3_compile_options:" in out
-        assert len(out.splitlines()) > 15
-        # Lots of lines of indented SQLite compile-time options.
-        assert len(re_lines(r"^ {20,35}[A-Z]{3}", out)) > 12
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            copts = [row[0] for row in con.execute("pragma compile_options")]
+        assert copts
+        for copt in copts:
+            assert f"{copt}\n" in out
+        # The options are on indented lines.
+        assert re_lines(r"^ {20,35}[A-Z]{3}", out)
 
     def test_erase(self) -> None:
         # coverage erase
@@ -993,6 +999,16 @@ class CmdLineTest(BaseCmdLineTest):
             cov.report(output_format="markdown")
             """,
         )
+
+    @pytest.mark.parametrize("cmd", ["annotate", "html", "json", "lcov", "report", "xml"])
+    def test_reporting_sys_path(self, cmd: str) -> None:
+        # Reporting adds the current directory to sys.path only for plugins,
+        # and at the end, so files there can't replace other modules.
+        sys_path = list(sys.path)
+        self.mock_command_line(cmd)
+        assert sys.path == sys_path
+        self.mock_command_line(cmd, options={"run:plugins": ["a_plugin"]})
+        assert sys.path == [*sys_path, ""]
 
     def test_run(self) -> None:
         # coverage run [-p] [-L] [--timid] MODULE.py [ARG1 ARG2 ...]

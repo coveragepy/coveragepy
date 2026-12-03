@@ -29,6 +29,9 @@ static PyObject *str__coverage_plugin;
 static PyObject *str__coverage_plugin_name;
 static PyObject *str_dynamic_source_filename;
 static PyObject *str_line_number_range;
+#if PY_VERSION_HEX >= 0x030D0000
+PyObject *str_f_trace;
+#endif
 
 int
 CTracer_intern_strings(void)
@@ -45,6 +48,9 @@ CTracer_intern_strings(void)
     INTERN_STRING(str__coverage_plugin_name, "_coverage_plugin_name")
     INTERN_STRING(str_dynamic_source_filename, "dynamic_source_filename")
     INTERN_STRING(str_line_number_range, "line_number_range")
+#if PY_VERSION_HEX >= 0x030D0000
+    INTERN_STRING(str_f_trace, "f_trace")
+#endif
 
     ret = RET_OK;
 
@@ -341,6 +347,13 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
     }
     self->pcur_entry = &self->pdata_stack->stack[self->pdata_stack->depth];
 
+    /* The slot still holds the last frame at this depth. Reset it now, so that
+     * if anything below fails, this frame's later events record nothing.
+     */
+    Py_CLEAR(self->pcur_entry->file_data);
+    self->pcur_entry->file_tracer = Py_None;
+    self->pcur_entry->started_context = FALSE;
+
     /* See if this frame begins a new context. */
     if (self->should_start_context != Py_None && self->context == Py_None) {
         PyObject * context;
@@ -365,11 +378,7 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         }
         else {
             Py_DECREF(context);
-            self->pcur_entry->started_context = FALSE;
         }
-    }
-    else {
-        self->pcur_entry->started_context = FALSE;
     }
 
     /* Check if we should trace this line. */
@@ -545,23 +554,21 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
             goto error;
         }
 
-        Py_XDECREF(self->pcur_entry->file_data);
         self->pcur_entry->file_data = file_data;
         self->pcur_entry->file_tracer = file_tracer;
 
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "traced");
     }
     else {
-        Py_XDECREF(self->pcur_entry->file_data);
-        self->pcur_entry->file_data = NULL;
-        self->pcur_entry->file_tracer = Py_None;
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "skipped");
     }
 
     self->pcur_entry->disposition = disposition;
 
     /* Make the frame right in case settrace(gettrace()) happens. */
-    MyFrame_SetTrace(frame, self);
+    if (MyFrame_SetTrace(frame, (PyObject *)self) < 0) {
+        goto error;
+    }
 
     /* A call event is really a "start frame" event, and can happen for
      * re-entering a generator also.  How we tell the difference depends on

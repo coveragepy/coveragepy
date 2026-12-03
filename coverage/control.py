@@ -50,7 +50,7 @@ from coverage.misc import (
 )
 from coverage.multiproc import patch_multiprocessing
 from coverage.patch import apply_patches
-from coverage.plugin import FileReporter
+from coverage.plugin import CoveragePlugin, FileReporter
 from coverage.plugin_support import Plugins, TCoverageInit
 from coverage.python import PythonFileReporter
 from coverage.report import SummaryReporter
@@ -71,22 +71,6 @@ from coverage.version import __url__
 from coverage.xmlreport import XmlReporter
 
 os = isolate_module(os)
-
-
-@contextlib.contextmanager
-def override_config(cov: Coverage, **kwargs: TConfigValueIn) -> Iterator[None]:
-    """Temporarily tweak the configuration of `cov`.
-
-    The arguments are applied to `cov.config` with the `from_args` method.
-    At the end of the with-statement, the old configuration is restored.
-    """
-    original_config = cov.config
-    cov.config = cov.config.copy()
-    try:
-        cov.config.from_args(**kwargs)
-        yield
-    finally:
-        cov.config = original_config
 
 
 DEFAULT_DATAFILE = DefaultValue("MISSING")
@@ -626,14 +610,11 @@ class Coverage(TConfigurable):
 
         # Early warning if we aren't going to be able to support plugins.
         if self._plugins.file_tracers and not self._core.supports_plugins:
-            self._warn(
-                "Plugin file tracers ({}) aren't supported with {}".format(
-                    ", ".join(
-                        plugin._coverage_plugin_name for plugin in self._plugins.file_tracers
-                    ),
-                    self._collector.tracer_name(),
-                ),
+            plug_names = ", ".join(
+                plugin._coverage_plugin_name for plugin in self._plugins.file_tracers
             )
+            tracer = self._collector.tracer_name()
+            self._warn(f"Plugin file tracers ({plug_names}) aren't supported with {tracer}")
             for plugin in self._plugins.file_tracers:
                 plugin._coverage_enabled = False
 
@@ -669,7 +650,7 @@ class Coverage(TConfigurable):
             # Create the data file.  We do this at construction time so that the
             # data file will be written into the directory where the process
             # started rather than wherever the process eventually chdir'd to.
-            ensure_dir_for_file(self.config.data_file)
+            ensure_dir_for_file(self.config.data_file, "data file")
             self._data = CoverageData(
                 basename=self.config.data_file,
                 suffix=suffix,
@@ -922,6 +903,23 @@ class Coverage(TConfigurable):
             message=self._message,
         )
 
+    def get_plugins(self) -> list[CoveragePlugin]:
+        """Get the currently registered plug-ins.
+
+        Plugins are initialized if necessary, but measurement is not started.
+        Returns a new list in registration order, including disabled plug-ins.
+        Changing the list does not change the registered plug-ins.
+
+        Use :meth:`~coverage.CoveragePlugin.is_enabled` on the returned objects to check
+        their current enabled state. The objects reflect later state changes,
+        including when coverage.py disables a plug-in after an error.
+
+        .. version-added:: 7.18
+
+        """
+        self._init()
+        return list(self._plugins)
+
     def get_data(self) -> CoverageData:
         """Get the collected data.
 
@@ -1085,14 +1083,25 @@ class Coverage(TConfigurable):
 
         return [(self._get_file_reporter(morf), morf) for morf in morfs]
 
-    def _prepare_data_for_reporting(self) -> None:
-        """Re-map data before reporting, to get implicit "combine" behavior."""
+    @contextlib.contextmanager
+    def _reporting_context(self) -> Iterator[None]:
+        """Create the right context for reporting, and restore state afterwards."""
+        # Re-map data before reporting, to get implicit "combine" behavior.
         if self.config.paths:
             mapped_data = CoverageData(warn=self._warn, debug=self._debug, no_disk=True)
             if self._data is not None:
                 mapped_data.update(self._data, map_path=self._make_aliases().map)
             self._data = mapped_data
             self._data_to_close.append(mapped_data)
+
+        # Preserve the configuration and query context.
+        original_config = self.config
+        self.config = self.config.copy()
+        try:
+            with self.get_data()._preserve_query_context():
+                yield
+        finally:
+            self.config = original_config
 
     def report(
         self,
@@ -1159,20 +1168,19 @@ class Coverage(TConfigurable):
             The `format` parameter.
 
         """
-        self._prepare_data_for_reporting()
-        with override_config(
-            self,
-            ignore_errors=ignore_errors,
-            report_omit=omit,
-            report_include=include,
-            show_missing=show_missing,
-            skip_covered=skip_covered,
-            report_contexts=contexts,
-            skip_empty=skip_empty,
-            precision=precision,
-            sort=sort,
-            format=output_format,
-        ):
+        with self._reporting_context():
+            self.config.from_args(
+                ignore_errors=ignore_errors,
+                report_omit=omit,
+                report_include=include,
+                show_missing=show_missing,
+                skip_covered=skip_covered,
+                report_contexts=contexts,
+                skip_empty=skip_empty,
+                precision=precision,
+                sort=sort,
+                format=output_format,
+            )
             reporter = SummaryReporter(self)
             return reporter.report(morfs, outfile=file)
 
@@ -1195,14 +1203,13 @@ class Coverage(TConfigurable):
         See :meth:`report` for other arguments.
 
         """
-        self._prepare_data_for_reporting()
-        with override_config(
-            self,
-            ignore_errors=ignore_errors,
-            report_omit=omit,
-            report_include=include,
-            report_contexts=contexts,
-        ):
+        with self._reporting_context():
+            self.config.from_args(
+                ignore_errors=ignore_errors,
+                report_omit=omit,
+                report_include=include,
+                report_contexts=contexts,
+            )
             reporter = AnnotateReporter(self)
             reporter.report(morfs, directory=directory)
 
@@ -1245,21 +1252,20 @@ class Coverage(TConfigurable):
             changing the files in the report folder.
 
         """
-        self._prepare_data_for_reporting()
-        with override_config(
-            self,
-            ignore_errors=ignore_errors,
-            report_omit=omit,
-            report_include=include,
-            html_dir=directory,
-            extra_css=extra_css,
-            html_title=title,
-            html_skip_covered=skip_covered,
-            show_contexts=show_contexts,
-            report_contexts=contexts,
-            html_skip_empty=skip_empty,
-            precision=precision,
-        ):
+        with self._reporting_context():
+            self.config.from_args(
+                ignore_errors=ignore_errors,
+                report_omit=omit,
+                report_include=include,
+                html_dir=directory,
+                extra_css=extra_css,
+                html_title=title,
+                html_skip_covered=skip_covered,
+                show_contexts=show_contexts,
+                report_contexts=contexts,
+                html_skip_empty=skip_empty,
+                precision=precision,
+            )
             reporter = HtmlReporter(self)
             assert self._data is not None
             with self._data.keep_db_open():
@@ -1287,16 +1293,15 @@ class Coverage(TConfigurable):
         Returns a float, the total percentage covered.
 
         """
-        self._prepare_data_for_reporting()
-        with override_config(
-            self,
-            ignore_errors=ignore_errors,
-            report_omit=omit,
-            report_include=include,
-            xml_output=outfile,
-            report_contexts=contexts,
-            skip_empty=skip_empty,
-        ):
+        with self._reporting_context():
+            self.config.from_args(
+                ignore_errors=ignore_errors,
+                report_omit=omit,
+                report_include=include,
+                xml_output=outfile,
+                report_contexts=contexts,
+                skip_empty=skip_empty,
+            )
             return render_report(self.config.xml_output, XmlReporter(self), morfs, self._message)
 
     def json_report(
@@ -1324,17 +1329,16 @@ class Coverage(TConfigurable):
         .. version-added:: 5.0
 
         """
-        self._prepare_data_for_reporting()
-        with override_config(
-            self,
-            ignore_errors=ignore_errors,
-            report_omit=omit,
-            report_include=include,
-            json_output=outfile,
-            report_contexts=contexts,
-            json_pretty_print=pretty_print,
-            json_show_contexts=show_contexts,
-        ):
+        with self._reporting_context():
+            self.config.from_args(
+                ignore_errors=ignore_errors,
+                report_omit=omit,
+                report_include=include,
+                json_output=outfile,
+                report_contexts=contexts,
+                json_pretty_print=pretty_print,
+                json_show_contexts=show_contexts,
+            )
             return render_report(self.config.json_output, JsonReporter(self), morfs, self._message)
 
     def lcov_report(
@@ -1354,16 +1358,16 @@ class Coverage(TConfigurable):
         See :meth:`report` for other arguments.
 
         .. version-added:: 6.3
+
         """
-        self._prepare_data_for_reporting()
-        with override_config(
-            self,
-            ignore_errors=ignore_errors,
-            report_omit=omit,
-            report_include=include,
-            lcov_output=outfile,
-            report_contexts=contexts,
-        ):
+        with self._reporting_context():
+            self.config.from_args(
+                ignore_errors=ignore_errors,
+                report_omit=omit,
+                report_include=include,
+                lcov_output=outfile,
+                report_contexts=contexts,
+            )
             return render_report(self.config.lcov_output, LcovReporter(self), morfs, self._message)
 
     def sys_info(self) -> Iterable[tuple[str, Any]]:
@@ -1446,7 +1450,7 @@ def process_startup(
     *,
     force: bool = False,
     slug: str = "default",  # pylint: disable=unused-argument
-) -> Coverage | None:
+) -> Coverage | None:  # pragma: process start
     """Call this at Python start-up to perhaps measure coverage.
 
     Coverage is started if one of these environment variables is defined:
@@ -1497,22 +1501,39 @@ def process_startup(
         # No request for coverage, nothing to do.
         return None
 
-    cov = Coverage(config_file=config_file)
+    cov = _start_process_coverage(config_file)
     process_startup.coverage = cov  # type: ignore[attr-defined]
+    return cov
+
+
+def _after_fork_in_child() -> None:  # pragma: process start
+    """Used by patch=fork in the child process to restart coverage."""
+    if parent_cov := Coverage.current():
+        parent_config = parent_cov.config
+        parent_cov._auto_save = False  # prevent child from saving parent's pre-fork data
+        parent_cov.stop()
+        # Restart with the same configuration the parent had.
+        # process_startup() requires COVERAGE_PROCESS_START or
+        # COVERAGE_PROCESS_CONFIG to be set, but those are only present
+        # when patch=subprocess is also used.  With patch=fork alone,
+        # neither variable is set, so we must start coverage directly
+        # from the serialized parent config instead of going through
+        # the env-var lookup path.
+        config_file = CONFIG_DATA_PREFIX + parent_config.serialize()
+        _start_process_coverage(config_file)
+    else:
+        process_startup(force=True, slug="fork")
+
+
+def _start_process_coverage(config_file: str) -> Coverage:  # pragma: process start
+    """Create a new Coverage object for a new process."""
+    cov = Coverage(config_file=config_file)
     cov._warn_no_data = False
     cov._warn_unimported_source = False
     cov._warn_preimported_source = False
     cov._auto_save = True
     cov.start()
-
     return cov
-
-
-def _after_fork_in_child() -> None:
-    """Used by patch=fork in the child process to restart coverage."""
-    if cov := Coverage.current():
-        cov.stop()
-    process_startup(force=True, slug="fork")
 
 
 def _prevent_sub_process_measurement() -> None:

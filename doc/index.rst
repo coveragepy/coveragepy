@@ -13,12 +13,12 @@ Coverage measurement is typically used to gauge the effectiveness of tests. It
 can show which parts of your code are being exercised by tests, and which are
 not.
 
-The latest version is coverage.py |release|, released |release_date|.  It is
+The latest version is coverage.py |release|, released |release-date|.  It is
 supported on:
 
 .. PYVERSIONS
 
-* Python 3.11 through 3.16.0a1, including free-threading.
+* Python 3.11 through 3.16.0a2, including free-threading.
 * PyPy3 version 3.11.
 
 .. ifconfig:: prerelease
@@ -27,26 +27,6 @@ supported on:
     apply.** The latest stable version is coverage.py 7.12.0, `described here`_.
 
 .. _described here: http://coverage.readthedocs.io/
-
-
-For Enterprise
---------------
-
-.. image:: media/Tidelift_Logos_RGB_Tidelift_Shorthand_On-White.png
-   :width: 75
-   :alt: Tidelift
-   :align: left
-   :class: tideliftlogo
-   :target: https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme
-
-`Available as part of the Tidelift Subscription. <Tidelift Subscription_>`_ |br|
-Coverage and thousands of other packages are working with
-Tidelift to deliver one enterprise subscription that covers all of the open
-source you use.  If you want the flexibility of open source and the confidence
-of commercial-grade software, this is for you. `Learn more. <Tidelift
-Subscription_>`_
-
-.. _Tidelift Subscription: https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=docs
 
 
 Quick start
@@ -136,19 +116,10 @@ Getting started is easy:
         $ coverage html
         Wrote HTML report to htmlcov/index.html
 
-    .. ifconfig:: not prerelease
-
-        Then open `htmlcov/index.html <htmlreport_>`__ in your browser
-        to see a `report like this <htmlreport_>`__.
-
-    .. ifconfig:: prerelease
-
-        Then open `htmlcov/index.html <betahtmlreport_>`__ in your browser
-        to see a `report like this <betahtmlreport_>`__.
+    Then open `htmlcov/index.html <sample_html/index.html>`__ in your browser
+    to see a `report like this <sample_html/index.html>`__.
 
 
-.. _htmlreport: https://nedbatchelder.com/files/sample_coverage_html/index.html
-.. _betahtmlreport: https://nedbatchelder.com/files/sample_coverage_html_beta/index.html
 .. _nose state: https://github.com/nose-devs/nose/commit/0f40fa995384afad77e191636c89eb7d5b8870ca
 .. _include tests: https://nedbatchelder.com/blog/202008/you_should_include_your_tests_in_coverage.html
 
@@ -201,21 +172,19 @@ Getting help
 If the :ref:`FAQ <faq>` doesn't answer your question, you can discuss
 coverage.py or get help using it on the `Python discussion forums`_ or in the
 `Python Discord`_. If you ping me (``@nedbat``), there's a higher chance I'll
-see the post.  (The Discord link goes straight to the #coverage channel; if
-you're not a member yet, `join the Python Discord server
-<https://discord.com/invite/python>`_ first — it's a welcoming place.)
+see the post. The Discord link goes straight to the #coverage channel; if
+you're not a member yet, `join the Python Discord server <join_>`_ first — it's
+a welcoming place.
 
 .. _Python discussion forums: https://discuss.python.org/
 .. _Python Discord: https://discord.com/channels/267624335836053506/1253355750684753950
+.. _join: https://discord.com/invite/python
 
 Bug reports are gladly accepted at the `GitHub issue tracker`_.
 GitHub also hosts the `code repository`_.
 
 .. _GitHub issue tracker: https://github.com/coveragepy/coveragepy/issues
 .. _code repository: https://github.com/coveragepy/coveragepy
-
-Professional support for coverage.py is available as part of the `Tidelift
-Subscription`_.
 
 `I can be reached`_ in a number of ways. I'm happy to answer questions about
 using coverage.py.
@@ -234,7 +203,6 @@ More information
     :maxdepth: 1
 
     install
-    For enterprise <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=enterprise>
     commands/index
     config
     messages

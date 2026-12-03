@@ -1536,7 +1536,8 @@ class ExcludeTest(CoverageTest):
         # Issue #2112: a line that is only `...` inside a multi-line string
         # (a YAML end-of-document marker, for example) is text.  It must not
         # exclude the assignment that contains it.  A real ellipsis statement
-        # and a stub function are still excluded.
+        # and a stub function are still excluded. An empty format specifier
+        # also exercises zero-width f-string tokens on Python 3.12 and later.
         self.check_coverage(
             """\
             yaml_literal = '''\\
@@ -1548,6 +1549,7 @@ class ExcludeTest(CoverageTest):
             def stub(): ...
             f_literal = f'''
             ...
+            {42:}
             '''
             after_f = 2
             b_literal = b'''
@@ -1557,7 +1559,7 @@ class ExcludeTest(CoverageTest):
             ...
             tail = 4
             """,
-            lines=[1, 6, 8, 11, 12, 15, 17],
+            lines=[1, 6, 8, 12, 13, 16, 18],
         )
 
     def test_two_excludes(self) -> None:

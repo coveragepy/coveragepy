@@ -56,7 +56,8 @@ class HandyConfigParser(configparser.ConfigParser):
         encoding_unused: str | None = None,
     ) -> list[str]:
         """Read a file name as UTF-8 configuration data."""
-        return super().read(filenames, encoding="utf-8")
+        # utf-8-sig also accepts a file that starts with a byte order mark.
+        return super().read(filenames, encoding="utf-8-sig")
 
     def real_section(self, section: str) -> str | None:
         """Get the actual name of a section."""
@@ -713,7 +714,7 @@ def read_coverage_config(
     if env_data_file:
         config.data_file = env_data_file
 
-    # $set_env.py: COVERAGE_DEBUG - Debug options: https://coverage.rtfd.io/cmd.html#debug
+    # $set_env.py: COVERAGE_DEBUG - Debug options: https://coverage.readthedocs.io/en/latest/commands/cmd_debug.html
     debugs = os.getenv("COVERAGE_DEBUG")
     if debugs:
         config.debug.extend(d.strip() for d in debugs.split(","))
