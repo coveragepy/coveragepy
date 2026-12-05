@@ -85,6 +85,50 @@ class CollectorTest(CoverageTest):
         data = cov.get_data()
         assert data.file_tracer(file_mapper("a.html")) == "fake.Plugin"
 
+    # https://github.com/nedbat/coveragepy/issues/2348
+    def test_measured_code_reentering_data_lock(self) -> None:
+        # Measured code can run on a thread while it holds data_lock: a GC
+        # callback, __del__, or weakref callback triggered during a flush or
+        # inside a tracer's critical section.  Tracing that code acquires
+        # data_lock again on the same thread, which deadlocked with a plain
+        # Lock.  Run in a subprocess with faulthandler so a deadlock fails
+        # this test instead of hanging the whole suite.  Holding the lock
+        # explicitly here stands in for those hard-to-time triggers.
+        self.make_file(
+            "measured_new.py",
+            """\
+            def f():
+                return 1
+            """,
+        )
+        self.make_file(
+            "repro_reenter.py",
+            """\
+            import faulthandler
+
+            import coverage
+
+            cov = coverage.Coverage(data_file=None, include=["measured_new.py"])
+            cov.start()
+            lock = cov._collector.data_lock
+            faulthandler.dump_traceback_later(10, exit=True)
+            lock.acquire()
+            try:
+                import measured_new
+
+                print("f() returned:", measured_new.f(), flush=True)
+            finally:
+                lock.release()
+            faulthandler.cancel_dump_traceback_later()
+            cov.stop()
+            print("done")
+            """,
+        )
+        status, out = self.run_command_status("python repro_reenter.py")
+        assert status == 0
+        assert "f() returned: 1" in out
+        assert "done" in out
+
     @pytest.mark.parametrize("branch", [False, True])
     def test_in_frame_thread_across_flush(self, branch: bool) -> None:
         # A worker thread that stays inside an already-entered frame across a
