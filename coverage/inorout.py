@@ -262,9 +262,9 @@ class InOrOut:
         self.cover_paths: set[str] = set()
         _add_coverage_paths(self.cover_paths)
 
-        # Find where third-party packages are installed.
+        # Where third-party packages are installed. These are found by
+        # `set_matchers_depending_on_syspath` at the end of `__init__`.
         self.third_paths: set[str] = set()
-        _add_third_party_paths(self.third_paths)
 
         # Generally useful information
         if self.debug:
