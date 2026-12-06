@@ -155,7 +155,8 @@ class RecursionTest(CoverageTest):
             assert re.fullmatch(
                 r"Trace function changed, data is likely wrong: None != "
                 + r"<bound method PyTracer._trace of "
-                + "<PyTracer at 0x[0-9a-fA-F]+: 6 data points in 1 files>>",
+                + r"<PyTracer at 0x[0-9a-fA-F]+: 6 data points in 1 files>>\. "
+                + r"Python can unset the trace function after a RecursionError\.",
                 cov._warnings[0],
             )
         else:
