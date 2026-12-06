@@ -31,7 +31,7 @@ typedef struct CTracer {
     PyObject * unlock_data;
     PyObject * disable_plugin;
 
-    /* The thread that created the tracer. */
+    /* The thread that first started the tracer; zero until then. */
     unsigned long thread_id;
     /* Has the tracer been started? */
     _Atomic BOOL started;
