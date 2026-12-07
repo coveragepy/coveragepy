@@ -338,6 +338,30 @@ class ConfigTest(CoverageTest):
                 "[tool.coverage.paths]\nsource=[1, 2]",
                 r"Option \[tool.coverage.paths\]source is not a list of strings: 1",
             ),
+            (
+                '[tool.coverage]\nrun = "not-a-table"',
+                r"Section \[tool\.coverage\.run\] is not a table: 'not-a-table'",
+            ),
+            (
+                "[tool]\ncoverage = 123",
+                r"Section \[tool\.coverage\] is not a table: 123",
+            ),
+            (
+                '[tool.coverage]\npaths = "not-a-table"',
+                r"Section \[tool\.coverage\.paths\] is not a table: 'not-a-table'",
+            ),
+            (
+                "[tool.coverage.report]\nsort = 123",
+                r"Option \[tool\.coverage\.report\]sort is not a string: 123",
+            ),
+            (
+                "[tool.coverage.report]\nprecision = true",
+                r"Option \[tool\.coverage\.report\]precision is not an integer: True",
+            ),
+            (
+                "[tool.coverage.report]\nfail_under = true",
+                r"Option \[tool\.coverage\.report\]fail_under is not a float: True",
+            ),
         ],
     )
     def test_toml_parse_errors(self, filename: str, bad_config: str, msg: str) -> None:
@@ -1072,6 +1096,11 @@ class ConfigFileTest(UsingModulesMixin, CoverageTest):
         assert cov.config.timid is False
         assert cov.config.data_file == "correct-data.dat"
         assert cov.config.branch is False
+
+    def test_coveragerc_toml_non_table_unprefixed_section(self) -> None:
+        self.make_file(".coveragerc.toml", 'run = "not-a-table"\n')
+        with pytest.raises(ConfigError, match=r"Section \[run\] is not a table: 'not-a-table'"):
+            coverage.Coverage()
 
 
 class SerializeConfigTest(CoverageTest):
