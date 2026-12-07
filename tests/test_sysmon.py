@@ -131,13 +131,16 @@ class SignalHandlerTest(CoverageTest):
             signal.signal(signal.SIGTERM, handler_mod.handler)
 
             # This file isn't measured, so only the handler re-enters SysMonitor.
-            cov = coverage.Coverage(include=["handler_mod.py"])
+            # No config file: branch=true in one would rule out sysmon before 3.14.
+            cov = coverage.Coverage(config_file=False, include=["handler_mod.py"])
             cov.start()
             handler_mod.warmup()
             coverage.sysmon.sys_monitoring = RaisingMonitoring(sys.argv[1])
             # A nested Coverage stops the outer SysMonitor when it starts, and
             # starts it again when it stops.
-            inner = coverage.Coverage(data_file=None, include=["no_such_file.py"])
+            inner = coverage.Coverage(
+                config_file=False, data_file=None, include=["no_such_file.py"]
+            )
             inner.start()
             inner.stop()
             cov.stop()
