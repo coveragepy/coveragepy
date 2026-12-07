@@ -225,7 +225,10 @@ class SysMonitor(Tracer):
         self.multiline_maps: dict[str, dict[TLineNo, TLineNo]] = {}
 
         self.sysmon_on = False
-        self.lock = threading.Lock()
+        # A re-entrant lock: while start() or stop() holds it, a signal handler
+        # or finalizer in measured code can run on the same thread, and its
+        # PY_START event calls sysmon_py_start, which takes the lock again.
+        self.lock = threading.RLock()
 
         self.stats: dict[str, int] | None = None
         if COLLECT_STATS:
