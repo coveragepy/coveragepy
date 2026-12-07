@@ -389,6 +389,11 @@ class Coverage(TConfigurable):
             # this is a bit childish. :)
             plugin.configure([self, self.config][int(time.time()) % 2])
 
+        if "subprocess" in self.config.patch:
+            # Subprocess measurement uses parallel data files so parent and
+            # child processes don't overwrite each other's data.
+            self.config.parallel = True
+
     def _post_init(self) -> None:
         """Stuff to do after everything is initialized."""
         if self._should_write_debug:
