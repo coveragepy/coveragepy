@@ -93,7 +93,6 @@ class SignalHandlerTest(CoverageTest):
         # sysmon_py_start, which takes the lock again on the same thread.
         # To get the handler to run at just that moment every time, the signal
         # is raised when SysMonitor looks up `raise_in` in sys.monitoring.
-        self.set_environ("COVERAGE_CORE", "sysmon")
         self.make_file(
             "handler_mod.py",
             """\
@@ -131,16 +130,17 @@ class SignalHandlerTest(CoverageTest):
             signal.signal(signal.SIGTERM, handler_mod.handler)
 
             # This file isn't measured, so only the handler re-enters SysMonitor.
-            # No config file: branch=true in one would rule out sysmon before 3.14.
-            cov = coverage.Coverage(config_file=False, include=["handler_mod.py"])
+            # The core is set here, not with COVERAGE_CORE, so that the test
+            # suite's own coverage of this process keeps its usual core.
+            cov = coverage.Coverage(include=["handler_mod.py"])
+            cov.set_option("run:core", "sysmon")
             cov.start()
             handler_mod.warmup()
             coverage.sysmon.sys_monitoring = RaisingMonitoring(sys.argv[1])
             # A nested Coverage stops the outer SysMonitor when it starts, and
             # starts it again when it stops.
-            inner = coverage.Coverage(
-                config_file=False, data_file=None, include=["no_such_file.py"]
-            )
+            inner = coverage.Coverage(data_file=None, include=["no_such_file.py"])
+            inner.set_option("run:core", "sysmon")
             inner.start()
             inner.stop()
             cov.stop()
