@@ -57,7 +57,7 @@ class TomlConfigParser:
         Returns:
             name (str): the actual name of the section that was found, if any,
                 or None.
-            data (str): the dict of data in the section, or None if not found.
+            data (dict): the dict of data in the section, or None if not found.
 
         """
         prefixes = ["tool.coverage."]
@@ -66,16 +66,20 @@ class TomlConfigParser:
         for prefix in prefixes:
             real_section = prefix + section
             parts = real_section.split(".")
-            try:
-                data = self.data[parts[0]]
-                for part in parts[1:]:
-                    data = data[part]
-            except KeyError:
-                continue
-            break
-        else:
-            return None, None
-        return real_section, data
+            data: dict[str, Any] = self.data
+            for i, part in enumerate(parts):
+                if part not in data:
+                    break
+                next_data = data[part]
+                if not isinstance(next_data, dict):
+                    bad_section = ".".join(parts[: i + 1])
+                    raise ConfigError(
+                        f"Section [{bad_section}] is not a table: {next_data!r}",
+                    )
+                data = next_data
+            else:
+                return real_section, data
+        return None, None
 
     def _get(self, section: str, option: str) -> tuple[str, TConfigValueOut]:
         """Like .get, but returns the real section name and the value."""
@@ -124,9 +128,9 @@ class TomlConfigParser:
         _, data = self._get_section(section)
         return data or {}
 
-    def get(self, section: str, option: str) -> Any:
-        _, value = self._get_single(section, option)
-        return value
+    def get(self, section: str, option: str) -> str:
+        name, value = self._get_single(section, option)
+        return self._check_type(name, option, value, str, None, "a string")
 
     def _check_type(
         self,
@@ -141,7 +145,7 @@ class TomlConfigParser:
 
         Returns the resulting value of the desired type.
         """
-        if isinstance(value, type_):
+        if isinstance(value, type_) and not (type_ is int and isinstance(value, bool)):
             return value
         if isinstance(value, str) and converter is not None:
             try:
@@ -191,6 +195,6 @@ class TomlConfigParser:
 
     def getfloat(self, section: str, option: str) -> float:
         name, value = self._get_single(section, option)
-        if isinstance(value, int):
+        if isinstance(value, int) and not isinstance(value, bool):
             value = float(value)
         return self._check_type(name, option, value, float, float, "a float")
