@@ -1527,6 +1527,32 @@ class ProcessStartupTest(CoverageTest):
         assert line_counts(data)["main.py"] == 3
         assert line_counts(data)["sub.py"] == 3
 
+    def test_patch_subprocess_without_config_file(self) -> None:
+        self.make_main_and_sub()
+        self.make_file(
+            "run_cov.py",
+            """\
+            import runpy
+            import coverage
+
+            cov = coverage.Coverage(config_file=False)
+            cov.set_option("run:patch", ["subprocess"])
+            cov.start()
+            try:
+                runpy.run_path("main.py")
+            finally:
+                cov.stop()
+                cov.save()
+            """,
+        )
+        self.run_command("python run_cov.py")
+        self.run_command("coverage combine")
+        self.assert_exists(".coverage")
+        data = coverage.CoverageData()
+        data.read()
+        assert line_counts(data)["main.py"] == 3
+        assert line_counts(data)["sub.py"] == 3
+
     @pytest.mark.skipif(env.WINDOWS, reason="Windows doesn't deliver SIGINT this way")
     def test_patch_subprocess_sigint(self) -> None:
         # A measured subprocess killed by SIGINT should still die from the
