@@ -51,7 +51,10 @@ def render_report(
 
     ensure_dir_for_file(output_path, reporter.report_type)
     with SpooledTemporaryFile(
-        max_size=1024**2, mode="w+", encoding="utf-8", newline="",
+        max_size=1024**2,
+        mode="w+",
+        encoding="utf-8",
+        newline="",
     ) as report:
         result = reporter.report(morfs, outfile=report)
         report.seek(0)
