@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Iterable
+from shutil import copyfileobj
+from tempfile import SpooledTemporaryFile
 from typing import IO, TYPE_CHECKING, Protocol
 
 from coverage.exceptions import NoDataError, NotPython
 from coverage.files import GlobMatcher, prep_patterns
-from coverage.misc import ensure_dir_for_file, file_be_gone
+from coverage.misc import ensure_dir_for_file
 from coverage.plugin import FileReporter
 from coverage.results import Analysis
 from coverage.types import TMorfs
@@ -40,35 +42,23 @@ def render_report(
 ) -> float:
     """Run a one-file report generator, managing the output file.
 
-    This function ensures the output file is ready to be written to. Then writes
-    the report to it. Then closes the file and cleans up.
+    Render to a temporary stream before overwriting a file. Standard output
+    is streamed directly.
 
     """
-    file_to_close = None
-    delete_file = False
-
     if output_path == "-":
-        outfile = sys.stdout
-    else:
-        # Ensure that the output directory is created; done here because this
-        # report pre-opens the output file.  HtmlReporter does this on its own
-        # because its task is more complex, being multiple files.
-        ensure_dir_for_file(output_path, reporter.report_type)
-        outfile = open(output_path, "w", encoding="utf-8")
-        file_to_close = outfile
-        delete_file = True
+        return reporter.report(morfs, outfile=sys.stdout)
 
-    try:
-        ret = reporter.report(morfs, outfile=outfile)
-        if file_to_close is not None:
-            msgfn(f"Wrote {reporter.report_type} to {output_path}")
-        delete_file = False
-        return ret
-    finally:
-        if file_to_close is not None:
-            file_to_close.close()
-            if delete_file:
-                file_be_gone(output_path)  # pragma: part covered (doesn't return)
+    ensure_dir_for_file(output_path, reporter.report_type)
+    with SpooledTemporaryFile(
+        max_size=1024**2, mode="w+", encoding="utf-8", newline="",
+    ) as report:
+        result = reporter.report(morfs, outfile=report)
+        report.seek(0)
+        with open(output_path, "w", encoding="utf-8") as outfile:
+            copyfileobj(report, outfile)
+    msgfn(f"Wrote {reporter.report_type} to {output_path}")
+    return result
 
 
 def get_analysis_to_report(
