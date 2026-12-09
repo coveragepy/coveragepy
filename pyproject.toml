@@ -1,0 +1,221 @@
+# Licensed under the Apache License: http://www.apache.org/licenses/LICENSE-2.0
+# For details: https://github.com/coveragepy/coveragepy/blob/main/NOTICE.txt
+
+[build-system]
+requires = ['setuptools']
+build-backend = 'setuptools.build_meta'
+
+## MYPY
+
+[tool.mypy]
+check_untyped_defs = true
+disallow_any_generics = true
+disallow_incomplete_defs = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_untyped_defs = true
+follow_imports = "silent"
+ignore_missing_imports = true
+no_implicit_optional = true
+show_error_codes = true
+warn_redundant_casts = true
+warn_return_any = true
+warn_unreachable = true
+warn_unused_configs = true
+warn_unused_ignores = true
+
+exclude = """(?x)(
+    ^tests/.*_plugin\\.py$           # not part of our test suite.
+    )"""
+
+## PYLINT
+
+[tool.pylint.basic]
+no-docstring-rgx = "__.*__|test[A-Z_].*|setUp|_decorator|_wrapper|_.*__.*"
+
+[tool.pylint.classes]
+defining-attr-methods = [
+    "__init__",
+    "__new__",
+    "__post_init__",
+    "setUp",
+    "reset",
+    "_reset",
+]
+
+[tool.pylint.design]
+max-args = 15
+max-attributes = 40
+max-bool-expr = 5
+max-branches = 50
+max-locals = 50
+max-parents = 12
+max-public-methods = 500
+max-returns = 20
+max-statements = 150
+min-public-methods = 0
+
+[tool.pylint.main]
+extension-pkg-whitelist = ["greenlet"]
+
+[tool.pylint."messages control"]
+enable = [
+    "useless-suppression",
+]
+
+disable = [
+    "spelling",
+    # Messages that are just silly:
+    "locally-disabled",
+    "exec-used",
+    "global-statement",
+    "broad-except",
+    "no-else-return",
+    "subprocess-run-check",
+    "use-dict-literal",
+    # Messages that may be silly:
+    "no-member",
+    "using-constant-test",
+    "too-many-nested-blocks",
+    "too-many-ancestors",
+    "unnecessary-pass",
+    "no-else-break",
+    "no-else-continue",
+    # Questionable things, but it's ok, I don't need to be told:
+    "import-outside-toplevel",
+    "self-assigning-variable",
+    "consider-using-with",
+    "missing-timeout",
+    "too-many-lines",
+    "use-implicit-booleaness-not-comparison",
+    "too-many-positional-arguments",
+    "unnecessary-ellipsis",
+    # Formatting stuff
+    "superfluous-parens",
+    "line-too-long",
+    # Messages that are noisy for now, eventually maybe we'll turn them on:
+    "invalid-name",
+    "protected-access",
+    "duplicate-code",
+    "cyclic-import",
+]
+
+[tool.pylint.reports]
+score = false
+
+[tool.pylint.variables]
+dummy-variables-rgx = "_|unused|.*_unused"
+ignored-argument-names = "_|unused|.*_unused"
+
+## PYTEST
+
+[tool.pytest]
+minversion = "9.0.0"
+addopts = [
+    "-q",
+    "-n", "auto",
+    "--dist", "loadgroup",
+    "-p", "no:legacypath",
+    "--no-flaky-report",
+    "-rfEX",
+    "--failed-first",
+]
+python_classes = ["*Test"]
+strict = true
+
+### pytest.mark.xdist_group() values, and why:
+# "virtualenv_test": because of an expensive session-scoped fixture
+# "compare_test": Because of shared-file manipulations (~/tests/actual/testing)
+# "get_zip_bytes_test": no idea why this one fails if run on separate workers
+
+# How come these warnings are suppressed successfully here, but not in conftest.py??
+filterwarnings = [
+    # Sample 'ignore':
+    # "ignore:the imp module is deprecated in favour of importlib:DeprecationWarning",
+
+    # Note: when writing the regex for the message, it's matched with re.match,
+    # so it has to match the beginning of the message.  Add ".*" to make it
+    # match something in the middle of the message.
+
+    ## Pytest warns if it can't collect things that seem to be tests. This should be an error.
+    "error::pytest.PytestCollectionWarning",
+]
+
+verbosity_assertions = "5"
+
+## Scriv
+
+[tool.scriv]
+fragment_directory = "news"
+categories = []
+changelog = "CHANGES.rst"
+rst_header_chars = "-."
+version = "command: python setup.py --version"
+entry_title_template = "Version {{ version }} — {{ date.strftime('%Y-%m-%d') }}"
+
+## CHECK-MANIFEST
+
+[tool.check-manifest]
+# Use our own explicit rules.
+ignore-default-rules = true
+ignore = [
+    # Files that package building creates and aren't expected in git.
+    "PKG-INFO",
+    "*.egg-info",
+    "*.egg-info/*",
+    "setup.cfg",
+    # Files that we create during packaging.
+    "a1_coverage.pth",
+    # The sample HTML report is only for the docs.
+    "doc/_extra/*",
+]
+
+## UV
+
+[tool.uv.exclude-newer-package]
+# We trust these packages, so they need no cooldown.
+scriv = "P0D"
+sphinx-linklint = "P0D"
+
+## RUFF
+# We are using ruff for formatting, but not for linting.
+
+[tool.ruff]
+# PYVERSION
+target-version = "py311"  # Can't use [project]
+line-length = 100
+
+[tool.ruff.lint]
+ignore = [
+    # Temporary while we gradually fix ruff concerns
+    "UP031",    # TEMP: Use format specifiers instead of percent format
+
+    # Rules I want to suppress. I know when I have done these things.
+    "BLE001",   # Do not catch blind exception: `Exception`
+    "C408",     # Unnecessary `dict()` call (rewrite as a literal)
+    "PLC0414",  # Import alias does not rename original package
+    "SIM",      # Many "simplifying" rules that mask my intent.
+    "S102",     # Use of `exec` detected
+    "YTT201",   # Checking `sys.version_info[0] == 3`
+]
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?)|[a-zA-Z0-9_]+_unused)$"
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**.py" = [
+    "PT031",    # `pytest.warns()` block should contain a single simple statement
+    # Lots of tests have global lists of expected values
+    "RUF012",   # Mutable default value for class attribute
+    "RUF024",   # Do not pass mutable objects as values to `dict.fromkeys`
+]
+
+## CIBUILDWHEEL
+[tool.cibuildwheel]
+test-command = "python -m tests.smoke"
+test-sources = "tests/smoke.py"
+
+[tool.cibuildwheel.ios]
+xbuild-tools = []
