@@ -66,3 +66,15 @@ class RenderReportTest(CoverageTest):
         assert self.stdout() == ""
         self.assert_doesnt_exist("output.txt")
         assert not msgs
+
+    def test_exception_preserves_existing_file(self) -> None:
+        self.make_file("output.txt", "previous report\n")
+        fake = FakeReporter(output="partial new report\n", error=CoverageException)
+        msgs: list[str] = []
+
+        with pytest.raises(CoverageException, match="You asked for it!"):
+            render_report("output.txt", fake, [], msgs.append)
+
+        with open("output.txt", encoding="utf-8") as report:
+            assert report.read() == "previous report\n"
+        assert not msgs
