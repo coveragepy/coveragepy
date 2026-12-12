@@ -173,8 +173,7 @@ else:
 class CodeInfo:
     """The information we want about each code object."""
 
-    tracing: bool
-    file_data: TTraceFileData | None
+    file_data: TTraceFileData
     byte_to_line: dict[TOffset, TLineNo] | None
 
     # Lazily-created resolver of branch events to arcs, created on the
@@ -214,8 +213,7 @@ class SysMonitor(Tracer):
 
         # Map id(code_object) -> CodeInfo
         self.code_infos: dict[int, CodeInfo] = {}
-        # A list of code_objects, just to keep them alive so that id's are
-        # useful as identity.
+        # Keep traced code objects alive so that their id's are useful as identity.
         self.code_objects: list[CodeType] = []
 
         # Map filename:__name__ -> set(id(code_object))
@@ -276,8 +274,7 @@ class SysMonitor(Tracer):
             # If we are restarting, set the local events again on the code we
             # already trace: Python 3.14 clears them in free_tool_id().
             for code in self.code_objects:
-                if self.code_infos[id(code)].tracing:
-                    sys_monitoring.set_local_events(self.myid, code, local_events)
+                sys_monitoring.set_local_events(self.myid, code, local_events)
 
     @panopticon()
     def stop(self) -> None:
@@ -346,14 +343,7 @@ class SysMonitor(Tracer):
             return DISABLE
 
         # Entering a new frame.  Decide if we should trace in this file.
-        code_info = self.code_infos.get(id(code))
-        tracing_code: bool | None = None
-        file_data: TTraceFileData | None = None
-        if code_info is not None:
-            tracing_code = code_info.tracing
-            file_data = code_info.file_data
-
-        if tracing_code is None:
+        if id(code) not in self.code_infos:
             filename = code.co_filename
             disp = self.should_trace_cache.get(filename)
             if disp is None:
@@ -366,45 +356,40 @@ class SysMonitor(Tracer):
                 disp = self.should_trace(filename, frame)  # type: ignore[arg-type]
                 self.should_trace_cache[filename] = disp
 
-            tracing_code = disp.trace
-            if tracing_code:
-                tracename = disp.source_filename
-                assert tracename is not None
-                self.lock_data()
-                try:
-                    if tracename not in self.data:
-                        self.data[tracename] = set()
-                finally:
-                    self.unlock_data()
-                file_data = self.data[tracename]
-                # byte_to_line is only read by the arc callbacks
-                b2l = bytes_to_lines(code) if self.trace_arcs else None
-            else:
-                file_data = None
-                b2l = None
+            if not disp.trace:
+                return DISABLE
 
-            code_info = CodeInfo(
-                tracing=tracing_code,
+            tracename = disp.source_filename
+            assert tracename is not None
+            self.lock_data()
+            try:
+                if tracename not in self.data:
+                    self.data[tracename] = set()
+            finally:
+                self.unlock_data()
+            file_data = self.data[tracename]
+            # byte_to_line is only read by the arc callbacks
+            b2l = bytes_to_lines(code) if self.trace_arcs else None
+
+            self.code_infos[id(code)] = CodeInfo(
                 file_data=file_data,
                 byte_to_line=b2l,
                 branch_resolver=None,
             )
-            self.code_infos[id(code)] = code_info
             self.code_objects.append(code)
 
-            if tracing_code:
-                if self.stats is not None:
-                    self.stats["start_tracing"] += 1
-                with self.lock:
-                    if self.sysmon_on:
-                        assert sys_monitoring is not None
-                        sys_monitoring.set_local_events(self.myid, code, self.local_events())
+            if self.stats is not None:
+                self.stats["start_tracing"] += 1
+            with self.lock:
+                if self.sysmon_on:
+                    assert sys_monitoring is not None
+                    sys_monitoring.set_local_events(self.myid, code, self.local_events())
 
-                        if LOG:  # pragma: debugging
-                            if code.co_filename not in {"<string>"}:
-                                self.filename_code_ids[f"{code.co_filename}:{code.co_name}"].add(
-                                    id(code)
-                                )
+                    if LOG:  # pragma: debugging
+                        if code.co_filename not in {"<string>"}:
+                            self.filename_code_ids[f"{code.co_filename}:{code.co_name}"].add(
+                                id(code)
+                            )
 
         return DISABLE
 
@@ -419,8 +404,7 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["returns"] += 1
         code_info = self.code_infos.get(id(code))
-        # code_info is not None and code_info.file_data is not None, since we
-        # wouldn't have enabled this event if they were.
+        # We only enable this event for code we've started tracing.
         last_line = code_info.byte_to_line.get(instruction_offset)  # type: ignore
         if last_line is not None:
             arc = (last_line, -code.co_firstlineno)
@@ -439,10 +423,8 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["line_lines"] += 1
         code_info = self.code_infos.get(id(code))
-        # It should be true that code_info is not None and code_info.file_data
-        # is not None, since we wouldn't have enabled this event if they were.
-        # But somehow code_info can be None here, so we have to check.
-        if code_info is not None and code_info.file_data is not None:
+        # Somehow code_info can be None here, so we have to check.
+        if code_info is not None:
             code_info.file_data.add(line_number)  # type: ignore
         # log(f"adding {line_number=}")
         return DISABLE
@@ -453,8 +435,6 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["line_arcs"] += 1
         code_info = self.code_infos[id(code)]
-        # code_info is not None and code_info.file_data is not None, since we
-        # wouldn't have enabled this event if they were.
         arc = (line_number, line_number)
         code_info.file_data.add(arc)  # type: ignore
 
@@ -480,8 +460,6 @@ class SysMonitor(Tracer):
         if self.stats is not None:
             self.stats["branches"] += 1
         code_info = self.code_infos[id(code)]
-        # code_info is not None and code_info.file_data is not None, since we
-        # wouldn't have enabled this event if they were.
         resolver = code_info.branch_resolver
         if resolver is None:
             if self.stats is not None:
