@@ -23,6 +23,13 @@ from coverage.types import TLineNo, TSourceTokenLines
 TToken = tuple[int, str, tuple[int, int], tuple[int, int], str]
 TokenInfos = Iterable[TToken]
 
+# The token types for the literal text of f-strings and t-strings.
+STRING_MIDDLE_TYPES: set[int] = set()
+if env.PYBEHAVIOR.fstring_syntax:
+    STRING_MIDDLE_TYPES.add(token.FSTRING_MIDDLE)
+if env.PYBEHAVIOR.tstring_syntax:
+    STRING_MIDDLE_TYPES.add(token.TSTRING_MIDDLE)
+
 
 def _phys_tokens(toks: TokenInfos, lines: list[str]) -> TokenInfos:
     """Return all physical tokens, even line continuations.
@@ -76,7 +83,7 @@ def _phys_tokens(toks: TokenInfos, lines: list[str]) -> TokenInfos:
                         # It's a multi-line string and the first line ends with
                         # a backslash, so we don't need to inject another.
                         inject_backslash = False
-                elif env.PYBEHAVIOR.fstring_syntax and ttype == token.FSTRING_MIDDLE:
+                elif ttype in STRING_MIDDLE_TYPES:
                     inject_backslash = False
                 if inject_backslash:
                     # Figure out what column the backslash is in.
@@ -163,9 +170,14 @@ def source_token_lines(source: str) -> TSourceTokenLines:
             elif ttype in ws_tokens:
                 mark_end = False
             else:
-                if env.PYBEHAVIOR.fstring_syntax and ttype == token.FSTRING_MIDDLE:
-                    part = part.replace("{", "{{").replace("}", "}}")
-                    ecol = scol + len(part)
+                if ttype in STRING_MIDDLE_TYPES and part.endswith(("{", "}")):
+                    # The tokenizer gives a doubled brace as one brace at the
+                    # end of the token, and skips the second one: put it back.
+                    # A closing brace can also end a \N{...} escape, which
+                    # isn't doubled.
+                    if not re.search(r"\{[^{}]*\}\Z", part):
+                        part += part[-1]
+                        ecol += 1
                 if mark_start and scol > col:
                     line.append(("ws", " " * (scol - col)))
                     mark_start = False
