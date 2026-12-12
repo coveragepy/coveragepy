@@ -326,7 +326,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
 
         try:
             files_read = cp.read(filename)
-        except (configparser.Error, TOMLDecodeError) as err:
+        except (configparser.Error, TOMLDecodeError, UnicodeDecodeError) as err:
             raise ConfigError(f"Couldn't read config file {filename}: {err}") from err
         if not files_read:
             return False
