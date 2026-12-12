@@ -136,6 +136,28 @@ class PhysTokensTest(CoverageTest):
             [("str", '     ccc"'), ("op", "]")],
         ]
 
+    def test_backslash_only_lines(self) -> None:
+        # A line with only a backslash continuation has no tokens, but it's
+        # still a line of the source.
+        source = textwrap.dedent("""\
+            a = (b,  # c
+                \\
+            )
+            x = 1 + \\
+                \\
+                2
+            \\
+            y = 3
+            if a:
+                \\
+                z = 4
+            """)
+        self.check_tokenization(source)
+        tokens = list(source_token_lines(source))
+        assert tokens[1] == [("ws", "    "), ("xx", "\\")]
+        assert tokens[6] == [("xx", "\\")]
+        assert tokens[7] == [("nam", "y"), ("ws", " "), ("op", "="), ("ws", " "), ("num", "3")]
+
     @pytest.mark.parametrize(
         "fname",
         [

@@ -24,18 +24,20 @@ TToken = tuple[int, str, tuple[int, int], tuple[int, int], str]
 TokenInfos = Iterable[TToken]
 
 
-def _phys_tokens(toks: TokenInfos) -> TokenInfos:
+def _phys_tokens(toks: TokenInfos, lines: list[str]) -> TokenInfos:
     """Return all physical tokens, even line continuations.
 
     tokenize.generate_tokens() doesn't return a token for the backslash that
     continues lines.  This wrapper provides those tokens so that we can
     re-create a faithful representation of the original source.
 
+    `lines` are the lines of the source, without their newlines.
+
     Returns the same values as generate_tokens()
 
     """
     last_line: str | None = None
-    last_lineno = -1
+    last_lineno = 0
     last_ttext: str = ""
     for ttype, ttext, (slineno, scol), (elineno, ecol), ltext in toks:
         if last_lineno != elineno:
@@ -81,6 +83,10 @@ def _phys_tokens(toks: TokenInfos) -> TokenInfos:
                     ccol = len(last_line.split("\n")[-2]) - 1
                     # Yield the token, with a fake token type.
                     yield (99999, "\\\n", (slineno, ccol), (slineno, ccol + 2), last_line)
+            # A line with only a backslash continuation has no tokens at all.
+            for lineno in range(last_lineno + 1, slineno):
+                ccol = len(lines[lineno - 1]) - 1
+                yield (99999, "\\\n", (lineno, ccol), (lineno, ccol + 2), lines[lineno - 1])
             last_line = ltext
         if ttype not in (tokenize.NEWLINE, tokenize.NL):
             last_ttext = ttext
@@ -140,7 +146,7 @@ def source_token_lines(source: str) -> TSourceTokenLines:
 
     soft_key_lines = find_soft_key_lines(source)
 
-    for ttype, ttext, (sline, scol), (_, ecol), _ in _phys_tokens(tokgen):
+    for ttype, ttext, (sline, scol), (_, ecol), _ in _phys_tokens(tokgen, source.split("\n")):
         mark_start = True
         if "\n" in ttext:
             parts = re.split("(\n)", ttext)
