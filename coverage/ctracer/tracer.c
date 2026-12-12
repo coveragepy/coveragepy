@@ -1010,7 +1010,19 @@ static PyObject *
 CTracer_start(CTracer *self, PyObject *args_unused)
 {
     assert(atomic_load(&self->started) == FALSE);
-    PyEval_SetTrace((Py_tracefunc)CTracer_trace, (PyObject*)self);
+    /* Record our thread on the first start, as PyTracer does: the tracer
+       could have been created on a different thread than it runs on.
+       */
+    if (self->thread_id == 0) {
+        self->thread_id = PyThread_get_thread_ident();
+    }
+    /* PyEval_SetTrace installs us on the current thread. If this isn't our
+       thread, as when Collector.resume() runs on another thread, only set
+       the started flag, or two threads would share this tracer.
+       */
+    if (self->thread_id == PyThread_get_thread_ident()) {
+        PyEval_SetTrace((Py_tracefunc)CTracer_trace, (PyObject*)self);
+    }
     self->tracing_arcs = self->trace_arcs && PyObject_IsTrue(self->trace_arcs);
     atomic_store(&self->started, TRUE);
 
