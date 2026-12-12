@@ -414,7 +414,34 @@ class ApiTest(CoverageTest):
 
     def test_source_glob_no_match_warns(self) -> None:
         cov = coverage.Coverage(source=["nothing/*/src"])
-        with self.assert_warnings(cov, ["matched no files or directories"]):
+        with self.assert_warnings(cov, ["matched no directories"]):
+            cov.start()
+        cov.stop()
+
+    def test_source_glob_skips_files(self) -> None:
+        # A glob pattern in `source` can also match files. They aren't
+        # importable names, so they shouldn't be reported as modules that were
+        # never imported.
+        self.make_file("packages/README.md", "Read me")
+        self.make_file("packages/setup.py", "")
+        self.make_file("packages/pkg_a/__init__.py", "")
+        self.make_file("packages/pkg_a/mod_a.py", "a = 1")
+        self.make_file(
+            "main.py",
+            "import sys\nsys.path.insert(0, 'packages')\nimport pkg_a.mod_a\n",
+        )
+        cov = coverage.Coverage(source=["packages/*"])
+        with self.assert_warnings(cov, []):
+            self.start_import_stop(cov, "main")
+            cov.report()
+        out = self.stdout()
+        assert "mod_a.py" in out
+        assert "setup.py" not in out
+
+    def test_source_glob_matching_only_files_warns(self) -> None:
+        self.make_file("packages/README.md", "Read me")
+        cov = coverage.Coverage(source=["packages/*"])
+        with self.assert_warnings(cov, ["matched no directories"]):
             cov.start()
         cov.stop()
 

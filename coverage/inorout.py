@@ -222,21 +222,21 @@ class InOrOut:
             # exactly the magic characters, so the result differs only when
             # the entry contains a pattern.
             if glob.escape(src) != src:
-                # A glob pattern in `source`: expand it to the paths it
-                # matches, and classify each match like a literal entry.
+                # A glob pattern in `source`: expand it to the directories it
+                # matches. Files it matches are not importable names, so they
+                # are skipped.
                 matches = sorted(glob.glob(src, recursive=True))
-                if not matches:
+                dirs = [path for path in matches if os.path.isdir(path)]
+                if not dirs:
                     self.warn(
-                        f"Source glob pattern {src!r} matched no files or directories.",
+                        f"Source glob pattern {src!r} matched no directories.",
                         slug="source-glob-no-match",
                     )
+                self.source_dirs.extend(dirs)
+            elif os.path.isdir(src):
+                self.source_dirs.append(src)
             else:
-                matches = [src]
-            for path in matches:
-                if os.path.isdir(path):
-                    self.source_dirs.append(path)
-                else:
-                    self.source_pkgs.append(path)
+                self.source_pkgs.append(src)
 
         # Canonicalize everything in `source_dirs`.
         # Also confirm that they actually are directories, and not a file system root.
