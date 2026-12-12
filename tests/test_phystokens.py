@@ -179,6 +179,31 @@ class PhysTokensTest(CoverageTest):
         else:
             assert tokens == [[("str", "f'Look: {x} {{x}}!'")]]
 
+    def test_fstring_named_unicode_escapes(self) -> None:
+        # The braces of \N{...} escapes aren't doubled, unlike literal braces.
+        self.check_tokenization(
+            textwrap.dedent("""\
+                f'\\N{BULLET} {x} {{x}}'
+                f'{x}\\N{BULLET}}}{{ \\N{BULLET}x}}'
+                f'\\\\N{{x}} \\\\\\N{BULLET}}}'
+                rf'\\N{{x}} {x}'
+                f'''{{
+                \\N{BULLET}}}
+                '''
+                """)
+        )
+
+    def test_tstrings(self) -> None:
+        self.check_tokenization(
+            textwrap.dedent("""\
+                t'Look: {x} {{x}}! \\N{BULLET}'
+                t'continued \\
+                line {x}'
+                t'''{{
+                }}'''
+                """)
+        )
+
 
 class SoftKeywordTest(CoverageTest):
     """Tests the tokenizer handling soft keywords."""
