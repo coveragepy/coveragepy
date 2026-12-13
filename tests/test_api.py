@@ -1891,89 +1891,127 @@ class FileAndPathForModuleTest(CoverageTest):
         assert "sub.py" in measured
         assert sorted_lines(data, measured["sub.py"]) == [1, 2]
 
-    def test_sys_path_change_does_not_delete_concurrent_import(self) -> None:
+    def test_2247(self) -> None:
         # https://github.com/coveragepy/coveragepy/issues/2247
-        # Rebuilding sys.path-dependent matchers inside should_trace must not
-        # remove modules that another thread is concurrently importing.
-        in_find_spec = threading.Event()
-        in_exec_module = threading.Event()
-        finish_find_spec = threading.Event()
-        finish_exec_module = threading.Event()
+        #
+        # Coverage.py used to import modules for its own purposes while
+        # resolving `source_pkgs`, and afterward removed anything new from
+        # sys.modules so the import left no trace.  But sys.modules is
+        # process-wide: a module that another thread imported during that
+        # window was removed too, and that thread's import then failed with
+        # KeyError.  Now `source_pkgs` are resolved without importing anything,
+        # so there is nothing to clean up and nothing to remove.
+        #
+        # The window is normally microseconds wide.  Three Events hold it open
+        # and force one exact interleaving of the two threads:
+        #
+        #   1. main enters coverage's window, sets `window`, and waits.
+        #   2. the victim thread wakes and imports victim_slow.  importlib
+        #      registers the module in sys.modules and calls exec_module,
+        #      which sets `in_exec` and waits.
+        #   3. main wakes and leaves the window.  Before the fix, coverage
+        #      deleted victim_slow from sys.modules here.
+        #   4. main sets `release`.  The victim wakes, exec_module returns, and
+        #      importlib looks victim_slow back up in sys.modules, which raised
+        #      KeyError before the fix.
+        #
+        # `release` is what makes the failure deterministic: it holds the
+        # victim inside exec_module until the window has closed.
+        window, in_exec, release = (threading.Event() for _ in range(3))
+        victim_exc: BaseException | None = None
 
-        class SlowLoader(importlib.abc.Loader):
-            """A loader that pauses while its module is registered in sys.modules."""
+        orig = coverage.inorout.file_and_path_for_module
 
-            def create_module(self, spec: importlib.machinery.ModuleSpec) -> None:
+        def hooked(name: str) -> tuple[str | None, list[str]]:
+            # Coverage calls this from inside the window, so this is step 1.
+            window.set()
+            in_exec.wait(10)
+            return orig(name)
+
+        # The loader and finder import a fake module named "victim_slow",
+        # standing in for any real import slow enough to overlap coverage's
+        # window.  The loader stalls in exec_module to make it slow;
+        # create_module returns None so importlib builds the module itself.
+        class VictimLoader(importlib.abc.Loader):
+            """Loads victim_slow, slowly."""
+
+            def create_module(
+                self,
+                spec_unused: importlib.machinery.ModuleSpec,
+            ) -> types.ModuleType | None:
+                """Let importlib make the module object itself."""
                 return None
 
-            def exec_module(self, _module: types.ModuleType) -> None:
-                """Pause until released."""
-                in_exec_module.set()
-                finish_exec_module.wait(10)
+            def exec_module(self, module_unused: types.ModuleType) -> None:
+                """Stall, so the import overlaps coverage's window."""
+                # Step 2: importlib has already put the module in sys.modules.
+                in_exec.set()
+                release.wait(10)
 
-        class CoordinatingFinder(importlib.abc.MetaPathFinder):
-            """Coordinates the interleaving between the two threads."""
+        class VictimFinder(importlib.abc.MetaPathFinder):
+            """Finds victim_slow, and nothing else."""
 
             def find_spec(
                 self,
                 fullname: str,
-                _path: Sequence[str] | None,
-                _target: types.ModuleType | None = None,
+                path_unused: Sequence[str] | None = None,
+                target_unused: types.ModuleType | None = None,
             ) -> importlib.machinery.ModuleSpec | None:
-                """Return a slow loader for the victim, pause on the source_pkg lookup."""
-                if fullname == "victim_slow_2247":
-                    return importlib.util.spec_from_loader(fullname, SlowLoader())
-                if fullname == "nonexistent_source_pkg_2247":  # pragma: part covered
-                    in_find_spec.set()
-                    finish_find_spec.wait(10)
+                """Claim victim_slow, and nothing else."""
+                if fullname == "victim_slow":
+                    return importlib.util.spec_from_loader(fullname, VictimLoader())
                 return None
 
-        worker_exc: BaseException | None = None
-
-        def worker() -> None:
-            nonlocal worker_exc
-            assert in_find_spec.wait(10)
+        def victim_import() -> None:
+            nonlocal victim_exc
+            window.wait(10)
             try:
-                importlib.import_module("victim_slow_2247")
-            except Exception as exc:  # pragma: only failure  # pylint: disable=broad-except
-                worker_exc = exc
+                importlib.import_module("victim_slow")
+            except Exception as exc:  # pragma: only failure
+                # The threading machinery would only print this to stderr,
+                # failing nothing, so hand it back to the main thread instead.
+                victim_exc = exc
 
-        finder = CoordinatingFinder()
+        finder = VictimFinder()
+        victim = threading.Thread(target=victim_import, daemon=True)
+        coverage.inorout.file_and_path_for_module = hooked  # type: ignore[assignment]
         sys.meta_path.insert(0, finder)
         try:
-            cov = coverage.Coverage(source_pkgs=["nonexistent_source_pkg_2247"])
-            finish_find_spec.set()
-            with cov.collect():
-                pass
-            finish_find_spec.clear()
-            in_find_spec.clear()
-
-            thread = threading.Thread(target=worker)
-            thread.start()
+            victim.start()
+            # The package doesn't have to exist: the damage was done by the
+            # window, not by what coverage imported inside it.
+            cov = coverage.Coverage(source_pkgs=["some_pkg_that_does_not_exist"])
             try:
-                sys.path.append("/nonexistent_dir_2247")
-
-                # Let the worker reach exec_module before should_trace finishes
-                # looking up source_pkgs.
-                def release_when_worker_in_exec() -> None:
-                    in_exec_module.wait(10)
-                    finish_find_spec.set()
-
-                releaser = threading.Thread(target=release_when_worker_in_exec)
-                releaser.start()
+                # Opening the window, with step 3 happening as it closes.
+                cov.start()
+                cov.stop()
+                # Changing sys.path makes coverage open the window again while
+                # measuring, so this isn't only a start-up hazard.  CoverageTest
+                # restores sys.path afterward.
+                sys.path.append("/nonexistent")
                 assert cov._inorout is not None
                 cov._inorout.should_trace("/some/module.py", None)
-                releaser.join(10)
             finally:
-                finish_find_spec.set()
-                finish_exec_module.set()
-                thread.join(10)
-
-            assert worker_exc is None
-            assert "victim_slow_2247" in sys.modules
+                cov.stop()
         finally:
+            release.set()  # step 4
+            victim.join(10)
+            # Read this only after the victim has finished, or a slow victim
+            # thread (PyTracer, a loaded CI machine) would look like a deletion.
+            in_modules = "victim_slow" in sys.modules
+            coverage.inorout.file_and_path_for_module = orig
             sys.meta_path.remove(finder)
-            sys.modules.pop("victim_slow_2247", None)
+            sys.modules.pop("victim_slow", None)
+
+        # If coverage stops calling file_and_path_for_module, the hook never
+        # opens the window and this test would pass without testing anything.
+        assert window.is_set(), "coverage never opened the window"
+        assert not victim.is_alive(), "victim thread did not finish"
+        # The KeyError is what users actually reported; the missing sys.modules
+        # entry is the cause, checked separately so a partial fix can't
+        # quietly pass.
+        assert victim_exc is None, f"victim thread's import raised {victim_exc!r}"
+        assert in_modules, "coverage deleted the victim thread's module"
 
     def test_file_and_path_for_module_cases(self) -> None:
         self.make_file("fp_pkg/__init__.py", "raise AssertionError('must not import')\n")
