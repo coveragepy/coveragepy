@@ -18,7 +18,7 @@ supported on:
 
 .. PYVERSIONS
 
-* Python 3.11 through 3.16.0a1, including free-threading.
+* Python 3.11 through 3.16.0a2, including free-threading.
 * PyPy3 version 3.11.
 
 .. ifconfig:: prerelease
@@ -27,26 +27,6 @@ supported on:
     apply.** The latest stable version is coverage.py 7.12.0, `described here`_.
 
 .. _described here: http://coverage.readthedocs.io/
-
-
-For Enterprise
---------------
-
-.. image:: media/Tidelift_Logos_RGB_Tidelift_Shorthand_On-White.png
-   :width: 75
-   :alt: Tidelift
-   :align: left
-   :class: tideliftlogo
-   :target: https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=readme
-
-`Available as part of the Tidelift Subscription. <Tidelift Subscription_>`_ |br|
-Coverage and thousands of other packages are working with
-Tidelift to deliver one enterprise subscription that covers all of the open
-source you use.  If you want the flexibility of open source and the confidence
-of commercial-grade software, this is for you. `Learn more. <Tidelift
-Subscription_>`_
-
-.. _Tidelift Subscription: https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=docs
 
 
 Quick start
@@ -206,9 +186,6 @@ GitHub also hosts the `code repository`_.
 .. _GitHub issue tracker: https://github.com/coveragepy/coveragepy/issues
 .. _code repository: https://github.com/coveragepy/coveragepy
 
-Professional support for coverage.py is available as part of the `Tidelift
-Subscription`_.
-
 `I can be reached`_ in a number of ways. I'm happy to answer questions about
 using coverage.py.
 
@@ -226,7 +203,6 @@ More information
     :maxdepth: 1
 
     install
-    For enterprise <https://tidelift.com/subscription/pkg/pypi-coverage?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=enterprise>
     commands/index
     config
     messages

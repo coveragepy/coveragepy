@@ -98,7 +98,9 @@ class XmlReporter:
         """
         # Initial setup.
         outfile = outfile or sys.stdout
-        has_arcs = self.coverage.get_data().has_arcs()
+        coverage_data = self.coverage.get_data()
+        coverage_data.set_query_contexts(self.config.report_contexts)
+        has_arcs = coverage_data.has_arcs()
 
         # Create the DOM that will store the data.
         impl = xml.dom.minidom.getDOMImplementation()
@@ -266,7 +268,7 @@ class XmlReporter:
             branch_rate = "0"
         xclass.setAttribute("branch-rate", branch_rate)
 
-        package.elements[rel_name] = xclass
+        package.elements[filename] = xclass
         package.hits += class_hits
         package.lines += class_lines
         package.br_hits += class_br_hits
