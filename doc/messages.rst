@@ -95,9 +95,9 @@ Couldn't parse Python file XXX (couldnt-parse)
 Trace function changed, data is likely wrong: XXX (trace-changed)
   Coverage measurement depends on a Python setting called the trace function.
   Other Python code in your product might change that function, which will
-  disrupt coverage.py's measurement.  This warning indicates that has happened.
-  The XXX in the message is the new trace function value, which might provide
-  a clue to the cause.
+  disrupt coverage.py's measurement.  Python can also unset the trace function
+  after a ``RecursionError``.  The XXX in the message is the new trace function
+  value, which might provide a clue to the cause.
 
 .. _warning_module_not_python:
 
