@@ -146,10 +146,11 @@ Already imported a file that will be measured: XXX (already-imported)
 
 .. _warning_source_glob_no_match:
 
-Source glob pattern XXX matched no files or directories (source-glob-no-match)
-  A ``--source`` value contained glob wildcards, but the pattern matched
-  nothing on the file system.  Check the pattern for typos, and that it is
-  written relative to the directory coverage.py is running in.
+Source glob pattern XXX matched no directories (source-glob-no-match)
+  A ``--source`` value contained glob wildcards, but the pattern matched no
+  directories on the file system.  Files matched by a pattern are ignored.
+  Check the pattern for typos, and that it is written relative to the
+  directory coverage.py is running in.
 
 .. _warning_dynamic_conflict:
 
