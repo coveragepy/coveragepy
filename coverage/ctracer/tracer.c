@@ -497,13 +497,11 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
     if (tracename != Py_None) {
         PyObject * file_data = NULL;
 
-        /* The file almost always has its data set already.  lock_data does
-         * two things: it makes look-up-then-insert atomic across tracer
-         * threads, so two threads can't each insert a set for the same file,
-         * and it keeps insertions from racing with Collector._clear_data
-         * iterating self.data.  A lookup alone needs neither, so look first
-         * without the lock, and only take the lock (and look again) when we
-         * need to insert.
+        /* The file almost always has its data set already.  lock_data makes
+         * look-up-then-insert atomic across tracer threads, so two threads
+         * can't each insert a set for the same file.  A lookup alone doesn't
+         * need that, so look first without the lock, and only take the lock
+         * (and look again) when we need to insert.
          */
         if (MyDict_GetItemRef(self->data, tracename, &file_data) < 0) {
             goto error;
