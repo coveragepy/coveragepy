@@ -184,7 +184,7 @@ jobs:
           persist-credentials: false
 
       - name: "Install prek"
-        uses: j178/prek-action@v3.1.1
+        uses: j178/prek-action@v3.1.2
         with:
           prek-version: latest-known
           # Only to run zizmor at the version pinned in .pre-commit-config.yaml.
