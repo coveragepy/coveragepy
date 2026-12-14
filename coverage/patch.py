@@ -112,7 +112,6 @@ def _patch_fork(debug: TDebugCtl) -> None:
 
 
 def _patch_subprocess(config: CoverageConfig, debug: TDebugCtl) -> None:
-    """Write .pth files and set environment vars to measure subprocesses."""
+    """Set environment vars to measure subprocesses."""
     debug.write("Patching subprocess")
-    assert config.config_file is not None
     os.environ["COVERAGE_PROCESS_CONFIG"] = config.serialize()
