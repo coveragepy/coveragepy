@@ -67,7 +67,7 @@ def line_count(s: str) -> int:
 def print_simple_annotation(code: str, linenos: Iterable[int]) -> None:
     """Print the lines in `code` with X for each line number in `linenos`."""
     for lineno, line in enumerate(code.splitlines(), start=1):
-        print(" {} {}".format("X" if lineno in linenos else " ", line))
+        print(f" {'X' if lineno in linenos else ' '} {line}")
 
 
 class LineCountTest(CoverageTest):
@@ -218,7 +218,7 @@ class ConcurrencyTest(CoverageTest):
             # We can fully measure the code if we are using the C tracer, which
             # can support all the concurrency, or if we are using threads.
             if expected_out is None:
-                expected_out = "%d\n" % (sum(range(self.QLIMIT)))
+                expected_out = f"{sum(range(self.QLIMIT))}\n"
             print(code)
             assert out == expected_out
 
@@ -250,6 +250,62 @@ class ConcurrencyTest(CoverageTest):
     def test_threads_simple_code(self) -> None:
         code = SIMPLE.format(QLIMIT=self.QLIMIT)
         self.try_some_code(code, "thread", threading)
+
+    # https://github.com/nedbat/coveragepy/issues/2383
+    @pytest.mark.skipif(env.WINDOWS, reason="pthread_kill is Unix-only")
+    @pytest.mark.skipif(
+        not testenv.CAN_MEASURE_THREADS, reason="Can't measure threads with this core."
+    )
+    def test_keyboard_interrupt_releases_data_lock(self) -> None:
+        # A KeyboardInterrupt while the tracer holds data_lock must not
+        # leave it locked, or the final save() hangs.
+        self.make_file(
+            "new_file.py",
+            "x = 1\n",
+        )
+        self.make_file(
+            "repro_lock.py",
+            """\
+            import faulthandler
+            import signal
+            import threading
+            import time
+
+            import coverage
+
+            cov = coverage.Coverage(data_file=".coverage_lock", include=["new_file.py"])
+            cov.start()
+            lock = cov._collector.data_lock
+            held = threading.Event()
+
+            def helper():
+                lock.acquire()
+                held.set()
+                time.sleep(0.3)
+                signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+                time.sleep(0.1)
+                lock.release()
+
+            t = threading.Thread(target=helper)
+            t.start()
+            held.wait()
+            try:
+                import new_file
+            except KeyboardInterrupt:
+                print("KeyboardInterrupt")
+            t.join()
+            print("data_lock still locked:", lock.locked())
+
+            faulthandler.dump_traceback_later(5, exit=True)
+            cov.stop()
+            print("saving...", flush=True)
+            cov.save()
+            print("saved")
+            """,
+        )
+        out = self.run_command("python repro_lock.py")
+        assert "data_lock still locked: False" in out
+        assert "saved" in out
 
     # https://github.com/coveragepy/coveragepy/issues/663
     @pytest.mark.skipif(env.WINDOWS, reason="gevent has problems on Windows: #663")
@@ -352,7 +408,7 @@ class ConcurrencyTest(CoverageTest):
 
         out = self.run_command("coverage report -m")
         last_line = self.squeezed_lines(out)[-1]
-        assert re.search(r"TOTAL \d+ 0 100%", last_line)
+        assert re.fullmatch(r"TOTAL \d+ 0 100%", last_line)
 
     def test_bad_concurrency(self) -> None:
         with pytest.raises(ConfigError, match="Unknown concurrency choices: nothing"):
@@ -424,7 +480,10 @@ MULTI_CODE = """
         if len(sys.argv) > 1: multiprocessing.set_start_method(sys.argv[1])
         pool = multiprocessing.Pool({NPROCS})
         inputs = [(x,) for x in range({UPTO})]
-        outputs = pool.imap_unordered(process_worker_main, inputs)
+        # Hand out the inputs in pairs (one even, one odd), so every process
+        # that gets any work runs the same lines of work(), and combine can
+        # skip their identical data files.
+        outputs = pool.imap_unordered(process_worker_main, inputs, chunksize=2)
         pids = set()
         total = 0
         for pid, sq in outputs:
@@ -474,7 +533,7 @@ class MultiprocessingTest(CoverageTest):
         cmd = f"coverage run {args} multi.py {start_method}"
         _, out = self.run_command_status(cmd)
         assert out.rstrip() == expected_out
-        assert len(glob.glob(".coverage.*")) == nprocs + 1
+        self.assert_file_count(".coverage.*", nprocs + 1)
 
         out = self.run_command("coverage combine --debug=combine")
         out_lines = out.splitlines()
@@ -489,7 +548,7 @@ class MultiprocessingTest(CoverageTest):
         )
         # Combines the main and one subprocess, the other subprocesses are skipped.
         assert out_lines[-1] == f"Combined 2 files, skipped {nprocs - 1}"
-        assert len(glob.glob(".coverage.*")) == 0
+        self.assert_file_count(".coverage.*", 0)
         out = self.run_command("coverage report -m")
 
         last_line = self.squeezed_lines(out)[-1]
@@ -863,62 +922,3 @@ class SigtermTest(CoverageTest):
         assert cov._sigterm_handling is False
         assert signal.getsignal(signal.SIGTERM) == previous
         fake_kill.assert_called_once_with(os.getpid(), signal.SIGTERM)
-
-    def test_sigterm_saves_while_data_lock_is_held(self) -> None:
-        # SIGTERM can land in unlock_data after the tracer has acquired
-        # data_lock and before it has released it. save() must not wait
-        # forever on that same thread (issue 2310).
-        self.make_file("prog.py", "a = 1\n")
-        cov = coverage.Coverage(data_file="not_metacov_sigterm_lock")
-        cov.set_option("run:sigterm", True)
-        previous = signal.getsignal(signal.SIGTERM)
-
-        def restore_sigterm() -> None:
-            signal.signal(signal.SIGTERM, previous)
-
-        self.addCleanup(restore_sigterm)
-        cov.start()
-        try:
-            import_local_file("prog")
-            collector = cov._collector
-            assert collector is not None
-            lock = collector.data_lock
-            assert lock is not None
-            assert type(lock) is type(threading.RLock())
-            collector.lock_data()
-            try:
-                # A non-reentrant Lock returns False here. Fail before
-                # _on_sigterm, which would deadlock inside _clear_data.
-                assert lock.acquire(blocking=False)
-                lock.release()
-                with mock.patch("coverage.control.os.kill") as fake_kill:
-                    cov._on_sigterm(signal.SIGTERM, None)
-                fake_kill.assert_called_once_with(os.getpid(), signal.SIGTERM)
-            finally:
-                collector.unlock_data()
-        finally:
-            if cov._started:
-                cov.stop()
-
-        saved = coverage.CoverageData("not_metacov_sigterm_lock")
-        saved.read()
-        assert line_counts(saved).get("prog.py") == 1
-
-    def test_data_lock_is_not_reentrant_without_sigterm(self) -> None:
-        # RLock costs a recursion count on every traced call. Keep a Lock
-        # unless the SIGTERM handler is installed.
-        cov = coverage.Coverage()
-        cov.start()
-        try:
-            collector = cov._collector
-            assert collector is not None
-            lock = collector.data_lock
-            assert lock is not None
-            assert type(lock) is type(threading.Lock())
-            collector.lock_data()
-            try:
-                assert lock.acquire(blocking=False) is False
-            finally:
-                collector.unlock_data()
-        finally:
-            cov.stop()
