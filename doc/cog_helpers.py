@@ -18,7 +18,9 @@ os.environ["COLUMNS"] = "80"
 import contextlib
 import io
 import re
+import sys
 import textwrap
+from unittest import mock
 
 import cog  # pylint: disable=import-error
 
@@ -30,10 +32,12 @@ def show_help(cmd):
     """
     Insert the help output from a command.
     """
-    with contextlib.redirect_stdout(io.StringIO()) as stdout:
+    with (
+        contextlib.redirect_stdout(io.StringIO()) as stdout,
+        mock.patch.object(sys, "argv", ["coverage"]),
+    ):
         CoverageScript().command_line([cmd, "--help"])
     help_text = stdout.getvalue()
-    help_text = help_text.replace("__main__.py", "coverage")
     help_text = re.sub(r"(?m)^Full doc.*$", "", help_text)
     help_text = help_text.rstrip()
 
