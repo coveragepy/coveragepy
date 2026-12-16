@@ -57,6 +57,20 @@ class RenderReportTest(CoverageTest):
             assert f.read().rstrip() == b"Gr\xc3\xa9\xc3\xa8tings!"
         assert msgs == ["Wrote fake report file to output.txt"]
 
+    def test_large_report_replaces_existing_file(self) -> None:
+        """A report larger than the spool limit is copied in full."""
+        self.make_file("output.txt", "previous report\n")
+        output = "Gréètings!\n" * 100_000
+        fake = FakeReporter(output=output)
+        msgs: list[str] = []
+
+        result = render_report("output.txt", fake, [], msgs.append)
+
+        assert result == 17.25
+        with open("output.txt", encoding="utf-8") as report:
+            assert report.read() == output
+        assert msgs == ["Wrote fake report file to output.txt"]
+
     @pytest.mark.parametrize("error", [CoverageException, ZeroDivisionError])
     def test_exception(self, error: type[Exception]) -> None:
         fake = FakeReporter(error=error)
