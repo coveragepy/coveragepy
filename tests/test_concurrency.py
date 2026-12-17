@@ -292,7 +292,12 @@ class ConcurrencyTest(CoverageTest):
             except KeyboardInterrupt:
                 print("KeyboardInterrupt")
             t.join()
-            print("data_lock still locked:", lock.locked())
+            # data_lock is an RLock, which has no .locked() method: probe it
+            # with a non-blocking acquire instead.
+            acquired = lock.acquire(blocking=False)
+            print("data_lock still locked:", not acquired)
+            if acquired:
+                lock.release()
 
             faulthandler.dump_traceback_later(5, exit=True)
             cov.stop()

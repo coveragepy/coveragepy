@@ -175,7 +175,15 @@ class Collector:
 
     def reset(self) -> None:
         """Clear collected data, and prepare to collect more."""
-        self.data_lock = self.threading.Lock() if self.threading else None
+        # data_lock must be re-entrant: a thread holding it can run measured
+        # code (a GC callback, __del__, or weakref callback triggered by an
+        # allocation in a tracer's critical section, or a signal handler),
+        # and tracing that code tries to acquire the lock again on the same
+        # thread.  A plain Lock deadlocks there (issue 2348).  Re-entrancy
+        # is safe here: the tracers only check for and insert a single key
+        # in self.data while holding the lock, they never iterate it, and
+        # flush_data() works on snapshots without holding the lock at all.
+        self.data_lock = self.threading.RLock() if self.threading else None
 
         # The trace data we are collecting.
         self.data: TTraceData = {}
