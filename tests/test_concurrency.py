@@ -11,11 +11,13 @@ import os
 import pathlib
 import random
 import re
+import signal
 import sys
 import threading
 import time
 from collections.abc import Iterable
 from types import ModuleType
+from unittest import mock
 
 import pytest
 
@@ -878,3 +880,45 @@ class SigtermTest(CoverageTest):
         )
         out = self.run_command("coverage run handler.py")
         assert out == "START\nSIGTERM\nEND\n"
+
+    def test_sigterm_handler_ignores_reentry(self) -> None:
+        # A second SIGTERM while stop/save is running must not enter again.
+        # The nested call used to deadlock or raise out of the interrupted
+        # frame (issue 2310). Call the handler directly so this doesn't depend
+        # on signal timing.
+        cov = coverage.Coverage(data_file="not_metacov_sigterm_reentry")
+        cov.set_option("run:sigterm", True)
+        previous = signal.getsignal(signal.SIGTERM)
+
+        def restore_sigterm() -> None:
+            signal.signal(signal.SIGTERM, previous)
+
+        self.addCleanup(restore_sigterm)
+        cov.start()
+        atexit_calls: list[str] = []
+        real_atexit = cov._atexit
+
+        # Runs inside stop/save, so metacov cannot see this body (same as
+        # the trailing lines in Coverage._on_sigterm).
+        def reenter_atexit(event: str = "atexit") -> None:  # pragma: not covered
+            atexit_calls.append(event)
+            if event == "sigterm" and atexit_calls.count("sigterm") == 1:
+                # The outer handler is inside stop/save: further SIGTERMs are
+                # ignored, and a direct re-entry must not run _atexit again.
+                assert cov._sigterm_handling is True
+                assert signal.getsignal(signal.SIGTERM) == signal.SIG_IGN
+                cov._on_sigterm(signal.SIGTERM, None)
+            real_atexit(event)
+
+        cov._atexit = reenter_atexit  # type: ignore[method-assign]
+        try:
+            with mock.patch("coverage.control.os.kill") as fake_kill:
+                cov._on_sigterm(signal.SIGTERM, None)
+        finally:
+            if cov._started:
+                cov.stop()
+
+        assert atexit_calls == ["sigterm"]
+        assert cov._sigterm_handling is False
+        assert signal.getsignal(signal.SIGTERM) == previous
+        fake_kill.assert_called_once_with(os.getpid(), signal.SIGTERM)
