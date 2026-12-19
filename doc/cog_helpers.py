@@ -52,9 +52,11 @@ def _read_config(text, fname):
 
     Returns the prepared text, and a dict of the settings.
     """
-    # Text will be triple-quoted with an initial ignored newline.
-    assert text[0] == "\n"
-    text = textwrap.dedent(text[1:])
+    # Text can be triple-quoted with an initial ignored newline.
+    if text[0] == "\n":
+        text = text[1:]
+    text = text.rstrip()
+    text = textwrap.dedent(text)
 
     os.makedirs("tmp", exist_ok=True)
     with open(f"tmp/{fname}", "w", encoding="utf-8") as f:
@@ -109,3 +111,4 @@ def show_configs(ini, toml):
         print(f"        :caption: {name}")
         print()
         print(textwrap.indent(text, " " * 8))
+        print()
