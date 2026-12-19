@@ -1119,7 +1119,7 @@ Version 7.10.0 — 2025-07-24
 
 - Two new exclusion patterns are part of the defaults: ``...`` is automatically
   excluded as a line and ``if TYPE_CHECKING:`` is excluded as a branch.  Closes
-  `issue 831`_.
+  `issue 831`_ and `issue 970`_.
 
 - A new command-line option: ``--save-signal=USR1`` specifies a signal that
   coverage.py will listen for.  When the signal is sent, the coverage data will
@@ -1150,6 +1150,7 @@ Version 7.10.0 — 2025-07-24
 .. _issue 378: https://github.com/coveragepy/coveragepy/issues/378
 .. _issue 689: https://github.com/coveragepy/coveragepy/issues/689
 .. _issue 831: https://github.com/coveragepy/coveragepy/issues/831
+.. _issue 970: https://github.com/coveragepy/coveragepy/issues/970
 .. _issue 1308: https://github.com/coveragepy/coveragepy/issues/1308
 .. _issue 1673: https://github.com/coveragepy/coveragepy/issues/1673
 .. _issue 1845: https://github.com/coveragepy/coveragepy/issues/1845
