@@ -155,7 +155,7 @@ all of them by adding a regex to the exclusion list:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.report]
         [report]
         exclude_also = [
             "def __repr__",
@@ -168,7 +168,7 @@ all of them by adding a regex to the exclusion list:
         exclude_also =
             def __repr__
 
-.. [[[end]]] (sum: pma7Vgh8a0)
+.. [[[end]]] (sum: Y52QwW+Ch0)
 
 For example, here's a list of exclusions I've used:
 
@@ -244,7 +244,7 @@ For example, here's a list of exclusions I've used:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.report]
         [report]
         exclude_also = [
             'def __repr__',
@@ -275,7 +275,7 @@ For example, here's a list of exclusions I've used:
             class .*\bProtocol\):
             @(abc\.)?abstractmethod
 
-.. [[[end]]] (sum: QV2NECVQ1X)
+.. [[[end]]] (sum: 1AnE3e/1ja)
 
 The :ref:`config_report_exclude_also` option adds regexes to the built-in
 default list so that you can add your own exclusions.  The older
@@ -361,7 +361,7 @@ Here are some examples:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.report]
         [report]
         exclude_also = [
             # 1. Exclude an except clause of a specific form:
@@ -384,7 +384,7 @@ Here are some examples:
             ; 3. A pragma comment that excludes an entire file:
             \A(?s:.*# pragma: exclude file.*)\Z
 
-.. [[[end]]] (sum: LAn0Y4yP/X)
+.. [[[end]]] (sum: 2SWh2S1+gG)
 
 The first regex matches a specific except line followed by a specific function
 call.  Both lines must be present for the exclusion to take effect. Note that

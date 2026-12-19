@@ -93,7 +93,8 @@ def show_configs(ini, toml):
             )
 
     ini2 = re.sub(r"(?m)^\[", "[coverage:", ini)
-    toml2 = "# You can also use sections like [tool.coverage.run]\n"
+    toml_sect = toml.splitlines()[0]
+    toml2 = f"# You can also use sections like {toml_sect}\n"
     toml2 += toml.replace("[tool.coverage.", "[")
 
     print()

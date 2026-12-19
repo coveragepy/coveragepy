@@ -130,7 +130,7 @@ a coverage.py plug-in called ``something.plugin``.
        .. code-tab:: toml
            :caption: .coveragerc.toml
 
-           # You can also use sections like [tool.coverage.run]
+           # You can also use sections like [tool.coverage.something.plugin]
            [something.plugin]
            option1 = true
            option2 = "abc.foo"
@@ -142,7 +142,7 @@ a coverage.py plug-in called ``something.plugin``.
            option1 = True
            option2 = abc.foo
 
-   .. [[[end]]] (sum: xPc0F1izoA)
+   .. [[[end]]] (sum: ijPCf/zRSm)
 
    Check the documentation for the plug-in for details on the options it takes.
 
