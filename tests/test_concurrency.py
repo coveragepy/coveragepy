@@ -373,13 +373,27 @@ class ConcurrencyTest(CoverageTest):
             "that applies to you. (greenlet-not-configured)",
         )
 
+    @pytest.mark.parametrize("concurrency", ["greenlet", "eventlet", "gevent"])
+    def test_greenlet_probe_skips_configured_concurrency(self, concurrency: str) -> None:
+        cov = coverage.Coverage(concurrency=[concurrency])
+        greenlet_module = mock.Mock()
+        with mock.patch.dict(sys.modules, greenlet=greenlet_module):
+            cov._maybe_probe_for_unconfigured_greenlet()
+        greenlet_module.settrace.assert_not_called()
+
     def test_greenlet_probe_restores_existing_trace(self) -> None:
         cov = coverage.Coverage()
         greenlet_module = mock.Mock()
         previous_trace = mock.Mock()
         args = ("from", "to")
 
-        cov._greenlet_probe(greenlet_module, [previous_trace], "switch", args)
+        # Exercise the hook as installed, including its capture of the previous tracer.
+        greenlet_module.settrace.return_value = previous_trace
+        with mock.patch.dict(sys.modules, greenlet=greenlet_module):
+            cov._maybe_probe_for_unconfigured_greenlet()
+        probe = greenlet_module.settrace.call_args.args[0]
+        greenlet_module.settrace.reset_mock()
+        probe("switch", args)
 
         assert cov._greenlet_switch_seen
         greenlet_module.settrace.assert_called_once_with(previous_trace)
