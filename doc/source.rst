@@ -201,6 +201,10 @@ File path patterns are used for :ref:`include <config_run_include>` and
 
 - ``?`` matches a single file name character.
 
+- ``[abc]`` matches a single character in the set, ``[a-f]`` matches a
+  single character in the range, and ``[!a-f]`` matches a single character
+  not in the range (and not a directory separator).
+
 - ``*`` matches any number of file name characters, not including the directory
   separator.  As a special case, if a pattern starts with ``*/``, it is treated
   as ``**/``, and if a pattern ends with ``/*``, it is treated as ``/**``.
