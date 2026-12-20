@@ -17,6 +17,7 @@ include .readthedocs.yaml
 include AGENTS.md
 include CHANGES.rst
 include CITATION.cff
+include CLAUDE.md
 include CONTRIBUTORS.txt
 include LICENSE.txt
 include MANIFEST.in
