@@ -281,6 +281,32 @@ def globs_to_regex_params(
                     ],
                 ),
                 globs_to_regex_params(
+                    ["abc/[!a-f]/hi.py"],
+                    matches=["abc/z/hi.py", "abc/9/hi.py", "abc/!/hi.py"],
+                    nomatches=[
+                        "abc/f/hi.py",
+                        "abc/b/hi.py",
+                        "abc//hi.py",
+                        r"abc\\/hi.py",
+                        "abc/foo/hi.py",
+                    ],
+                ),
+                globs_to_regex_params(
+                    ["abc/[^a]/hi.py"],
+                    matches=["abc/^/hi.py", "abc/a/hi.py"],
+                    nomatches=["abc/b/hi.py", "abc/z/hi.py"],
+                ),
+                globs_to_regex_params(
+                    ["abc/[]a]/hi.py"],
+                    matches=["abc/]/hi.py", "abc/a/hi.py"],
+                    nomatches=["abc/b/hi.py", "abc/!/hi.py"],
+                ),
+                globs_to_regex_params(
+                    ["abc/[!]a]/hi.py"],
+                    matches=["abc/b/hi.py", "abc/!/hi.py"],
+                    nomatches=["abc/]/hi.py", "abc/a/hi.py", "abc//hi.py"],
+                ),
+                globs_to_regex_params(
                     ["abc/"],
                     case_insensitive=True,
                     partial=True,
@@ -357,6 +383,10 @@ def test_globs_to_regex(
         ("x/abcd**/b.py", "abcd**"),
         ("x/**a/b.py", "**a"),
         ("x/**/**/b.py", "**/**"),
+        ("x/[z-a].py", "[z-a]"),
+        ("x/[!z-a].py", "[!z-a]"),
+        ("x/[].py", "[]"),
+        ("x/[!].py", "[!]"),
     ],
 )
 def test_invalid_globs(pattern: str, bad_word: str) -> None:
