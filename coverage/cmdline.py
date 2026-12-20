@@ -26,7 +26,7 @@ from coverage.data import CoverageData, combinable_files, debug_data_file
 from coverage.debug import info_header, short_stack, write_formatted_info
 from coverage.exceptions import CoverageException, NoSource, _ExceptionDuringRun
 from coverage.execfile import PyRunner
-from coverage.results import display_covered, should_fail_under
+from coverage.results import format_fail_under_msg, should_fail_under
 from coverage.version import __url__
 
 # When adding to this file, alphabetization is important.  Look for
@@ -514,10 +514,8 @@ class CmdOptionParser(CoverageOptionParser):
 
     def get_prog_name(self) -> str:
         """Override of an undocumented function in optparse.OptionParser."""
-        program_name = super().get_prog_name()
-
         # Include the sub-command for this parser as part of the command.
-        return f"{program_name} {self.cmd}"
+        return f"{program_name()} {self.cmd}"
 
 
 # In lists of Opts, keep them alphabetized by the option names as they appear
@@ -731,6 +729,24 @@ COMMANDS = {
 }
 
 
+def program_name() -> str:
+    """The name the user ran coverage as, for help and usage messages."""
+    program_path = sys.argv[0]
+    if program_path.endswith(os.path.sep + "__main__.py"):
+        # The path is the main module of a package; get that path instead.
+        program_path = os.path.dirname(program_path)
+    name = os.path.basename(program_path)
+    if env.WINDOWS:
+        # entry_points={"console_scripts":...} on Windows makes files
+        # called coverage.exe, coverage3.exe, and coverage-3.5.exe. These
+        # invoke coverage-script.py, coverage3-script.py, and
+        # coverage-3.5-script.py.  argv[0] is the .py file, but we want to
+        # get back to the original form.
+        auto_suffix = "-script.py"
+        name = name.removesuffix(auto_suffix)
+    return name
+
+
 def show_help(
     error: str | None = None,
     topic: str | None = None,
@@ -739,23 +755,10 @@ def show_help(
     """Display an error message, or the named topic."""
     assert error or topic or parser
 
-    program_path = sys.argv[0]
-    if program_path.endswith(os.path.sep + "__main__.py"):
-        # The path is the main module of a package; get that path instead.
-        program_path = os.path.dirname(program_path)
-    program_name = os.path.basename(program_path)
-    if env.WINDOWS:
-        # entry_points={"console_scripts":...} on Windows makes files
-        # called coverage.exe, coverage3.exe, and coverage-3.5.exe. These
-        # invoke coverage-script.py, coverage3-script.py, and
-        # coverage-3.5-script.py.  argv[0] is the .py file, but we want to
-        # get back to the original form.
-        auto_suffix = "-script.py"
-        program_name = program_name.removesuffix(auto_suffix)
-
+    prog = program_name()
     help_params = dict(coverage.__dict__)
     help_params["__url__"] = __url__
-    help_params["program_name"] = program_name
+    help_params["program_name"] = prog
     if CTRACER_FILE:
         help_params["extension_modifier"] = "with C extension"
     else:
@@ -763,7 +766,7 @@ def show_help(
 
     if error:
         print(error, file=sys.stderr)
-        print(f"Use '{program_name} help' for help.", file=sys.stderr)
+        print(f"Use '{prog} help' for help.", file=sys.stderr)
     elif parser:
         print(parser.format_help().strip())
         print()
@@ -774,7 +777,7 @@ def show_help(
             print(help_msg.format(**help_params))
         else:
             print(f"Don't know topic {topic!r}")
-    print("Full documentation is at {__url__}".format(**help_params))
+    print(f"Full documentation is at {__url__}")
 
 
 OK, ERR, FAIL_UNDER = 0, 1, 2
@@ -852,6 +855,16 @@ class CoverageScript:
             messages=not options.quiet,
         )
 
+        # We need to be able to import from the current directory, because
+        # plugins may try to, for example, to read Django settings.  The "run"
+        # command is excluded: PyRunner.prepare() owns sys.path[0] there.
+        if options.action != "run":
+            if self.coverage.get_option("run:plugins"):
+                # It goes last: reporting shouldn't run the code being reported
+                # on, so files in the current directory must not be found
+                # instead of stdlib or installed modules.
+                sys.path.append("")
+
         if options.action == "debug":
             return self.do_debug(args)
 
@@ -878,10 +891,6 @@ class CoverageScript:
             include=include,
             contexts=contexts,
         )
-
-        # We need to be able to import from the current directory, because
-        # plugins may try to, for example, to read Django settings.
-        sys.path.insert(0, "")
 
         self.coverage.load()
         self.coverage.combine(strict=False, keep=bool(options.keep_combined))
@@ -942,12 +951,7 @@ class CoverageScript:
             fail_under = cast(float, self.coverage.get_option("report:fail_under"))
             precision = cast(int, self.coverage.get_option("report:precision"))
             if should_fail_under(total, fail_under, precision):
-                msg = "total of {total} is less than fail-under={fail_under:.{p}f}".format(
-                    total=display_covered(total, precision),
-                    fail_under=fail_under,
-                    p=precision,
-                )
-                print("Coverage failure:", msg)
+                print("Coverage failure:", format_fail_under_msg(total, fail_under, precision))
                 return FAIL_UNDER
 
         return OK
@@ -1176,7 +1180,7 @@ def main(argv: list[str] | None = None) -> int | None:
         # An exception was caught while running the product code.  The
         # sys.exc_info() return tuple is packed into an _ExceptionDuringRun
         # exception.
-        traceback.print_exception(*err.args)  # pylint: disable=no-value-for-parameter
+        traceback.print_exception(*err.args)
         status = ERR
     except CoverageException as err:
         # A controlled error inside coverage.py: print the message to the user.

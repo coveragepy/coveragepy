@@ -3,6 +3,8 @@
 
 """Config file for coverage.py"""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import base64
@@ -14,11 +16,12 @@ import os
 import os.path
 import re
 from collections.abc import Callable, Iterable, Mapping
+from tomllib import TOMLDecodeError
 from typing import Any, Final
 
 from coverage.exceptions import ConfigError
 from coverage.misc import human_sorted_items, isolate_module, substitute_variables
-from coverage.tomlconfig import TomlConfigParser, TomlDecodeError
+from coverage.tomlconfig import TomlConfigParser
 from coverage.types import (
     TConfigSectionIn,
     TConfigSectionOut,
@@ -53,7 +56,8 @@ class HandyConfigParser(configparser.ConfigParser):
         encoding_unused: str | None = None,
     ) -> list[str]:
         """Read a file name as UTF-8 configuration data."""
-        return super().read(filenames, encoding="utf-8")
+        # utf-8-sig also accepts a file that starts with a byte order mark.
+        return super().read(filenames, encoding="utf-8-sig")
 
     def real_section(self, section: str) -> str | None:
         """Get the actual name of a section."""
@@ -147,23 +151,39 @@ TConfigParser = HandyConfigParser | TomlConfigParser
 
 
 # The default line exclusion regexes.
-DEFAULT_EXCLUDE = [
-    r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)",
-    r"^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)",
-    r"if (typing\.)?TYPE_CHECKING:",
+DEFAULT_EXCLUDE_WITH_DOCS = [
+    (
+        "The usual comment: `# pragma: no cover`",  # docs
+        r"(?i:#\s*pragma[:\s]?\s*no\s*cover)",
+    ),
+    (
+        "Any line with only `...`, or a one-line function definition with `...` as the body",  # docs
+        r"^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)",
+    ),
+    (
+        "Any `if TYPE_CHECKING:` clause",  # docs
+        r"^\s*if (typing\.)?TYPE_CHECKING:",
+    ),
 ]
 
 # The default partial branch regexes, to be modified by the user.
-DEFAULT_PARTIAL = [
-    r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(branch|BRANCH)",
+DEFAULT_PARTIAL_WITH_DOCS = [
+    (
+        "The usual comment: `# pragma: no branch`",  # docs
+        r"(?i:#\s*pragma[:\s]?\s*no\s*branch)",
+    ),
 ]
+
+DEFAULT_EXCLUDE = [rx for _, rx in DEFAULT_EXCLUDE_WITH_DOCS]
+DEFAULT_PARTIAL = [rx for _, rx in DEFAULT_PARTIAL_WITH_DOCS]
 
 # The default partial branch regexes, based on Python semantics.
 # These are any Python branching constructs that can't actually execute all
-# their branches.
+# their branches.  These match only at the start of the statement, so that a
+# comment or string mentioning a constant test doesn't excuse a real branch.
 DEFAULT_PARTIAL_ALWAYS = [
-    "while (True|1|False|0):",
-    "if (True|1|False|0):",
+    r"^\s*while (True|1|False|0):",
+    r"^\s*if (True|1|False|0):",
 ]
 
 
@@ -321,7 +341,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
 
         try:
             files_read = cp.read(filename)
-        except (configparser.Error, TomlDecodeError) as err:
+        except (configparser.Error, TOMLDecodeError) as err:
             raise ConfigError(f"Couldn't read config file {filename}: {err}") from err
         if not files_read:
             return False
@@ -709,7 +729,7 @@ def read_coverage_config(
     if env_data_file:
         config.data_file = env_data_file
 
-    # $set_env.py: COVERAGE_DEBUG - Debug options: https://coverage.rtfd.io/cmd.html#debug
+    # $set_env.py: COVERAGE_DEBUG - Debug options: https://coverage.readthedocs.io/en/latest/commands/cmd_debug.html
     debugs = os.getenv("COVERAGE_DEBUG")
     if debugs:
         config.debug.extend(d.strip() for d in debugs.split(","))

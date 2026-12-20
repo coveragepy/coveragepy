@@ -3,6 +3,8 @@
 
 """Determine facts about the environment."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import os
@@ -99,6 +101,9 @@ class PYBEHAVIOR:
 
     # f-strings are parsed as code, pep 701
     fstring_syntax = (PYVERSION >= (3, 12))  # fmt: skip
+
+    # t-strings, pep 750
+    tstring_syntax = (PYVERSION >= (3, 14))  # fmt: skip
 
     # PEP669 Low Impact Monitoring: https://peps.python.org/pep-0669/
     pep669: Final[bool] = bool(getattr(sys, "monitoring", None))
