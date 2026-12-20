@@ -1,0 +1,1 @@
+``FileReporter`` and ``CodeRegion`` comparison methods now return ``NotImplemented`` for unrelated types instead of ``False`` or raising ``AttributeError``, fixing ``FileReporter > other`` and ``FileReporter >= other`` evaluating to ``True``.

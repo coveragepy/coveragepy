@@ -379,8 +379,10 @@ class CodeRegion:
     #: set can include non-executable lines like blanks and comments.
     lines: set[int]
 
-    def __lt__(self, other: CodeRegion) -> bool:
+    def __lt__(self, other: object) -> bool:
         """To support sorting to make test-writing easier."""
+        if not isinstance(other, CodeRegion):
+            return NotImplemented
         if self.name == other.name:
             return min(self.lines) < min(other.lines)
         return self.name < other.name
@@ -619,10 +621,14 @@ class FileReporter(CoveragePluginBase):
         return []
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, FileReporter) and self.filename == other.filename
+        if not isinstance(other, FileReporter):
+            return NotImplemented
+        return self.filename == other.filename
 
-    def __lt__(self, other: Any) -> bool:
-        return isinstance(other, FileReporter) and self.filename < other.filename
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, FileReporter):
+            return NotImplemented
+        return self.filename < other.filename
 
     # This object doesn't need to be hashed.
     __hash__ = None  # type: ignore[assignment]
