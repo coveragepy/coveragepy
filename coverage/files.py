@@ -341,10 +341,51 @@ def sep(s: str) -> str:
     return the_sep
 
 
+def _glob_class_to_regex(m: re.Match[str]) -> str:
+    """Convert a glob character class like `[a-f]` or `[!a-f]` to a regex.
+
+    Shell syntax negates a class with a leading `!`, not `^`: `[^a]` is a
+    class containing `^` and `a`. A `]` immediately after the `[` (or `[!`)
+    is a literal member of the class, as in `[]a]`. A negated class never
+    matches a directory separator, just like `?`.
+    """
+    negated = m[1] is not None
+    contents = m[2]
+    if not contents:
+        # "[]" and "[!]" have no members: not a usable class.
+        raise ConfigError(f"File pattern can't include {m[0]!r}")
+    # Escape characters that are special in a regex class but literal here.
+    contents = (
+        contents.replace("[", r"\[").replace("]", r"\]").replace("&", r"\&").replace("~", r"\~")
+    )
+    if contents.startswith("^"):
+        contents = r"\^" + contents[1:]
+    # A "-" at either end is a literal, unless it is the start of a range
+    # like "[--0]" (where escaping it still leaves the range). Escape end
+    # dashes so they can't form a range with the separator characters
+    # added for a negated class, or warn about a future set difference.
+    chars = list(contents)
+    if chars[0] == "-":
+        chars[0] = r"\-"
+    if chars[-1] == "-" and len(chars) > 1 and not (len(chars) > 2 and chars[-2] == "-"):
+        chars[-1] = r"\-"
+    contents = "".join(chars)
+    if negated:
+        rx = f"[^/\\\\{contents}]"
+    else:
+        rx = f"[{contents}]"
+    try:
+        re.compile(rx)
+    except re.error:
+        raise ConfigError(f"File pattern can't include {m[0]!r}") from None
+    return rx
+
+
 # Tokenizer for _glob_to_regex.
-# None as a sub means disallowed.
+# None as a sub means disallowed, a callable sub converts the match.
 # fmt: off
-G2RX_TOKENS = [(re.compile(rx), sub) for rx, sub in [
+G2RX_TOKENS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str] | None]] = [
+    (re.compile(rx), sub) for rx, sub in [
     (r"\*\*\*+", None),             # Can't have ***
     (r"[^/]+\*\*+", None),          # Can't have x**
     (r"\*\*+[^/]+", None),          # Can't have **x
@@ -355,7 +396,7 @@ G2RX_TOKENS = [(re.compile(rx), sub) for rx, sub in [
     (r"/", r"[/\\\\]"),             # / matches either slash or backslash
     (r"\*", r"[^/\\\\]*"),          # * matches any number of non slash-likes
     (r"\?", r"[^/\\\\]"),           # ? matches one non slash-like
-    (r"\[.*?\]", r"\g<0>"),         # [a-f] matches [a-f]
+    (r"\[(!)?(\]?[^\]]*)\]", _glob_class_to_regex),  # [a-f], [!a-f] character classes
     (r"[a-zA-Z0-9_-]+", r"\g<0>"),  # word chars match themselves
     (r"[\[\]]", None),              # Can't have single square brackets
     (r"[\s\S]", r"\\\g<0>"),        # Anything else (including newline) is escaped to be safe
@@ -376,7 +417,10 @@ def _glob_to_regex(pattern: str) -> str:
             if m := rx.match(pattern, pos=pos):
                 if sub is None:
                     raise ConfigError(f"File pattern can't include {m[0]!r}")
-                path_rx.append(m.expand(sub))
+                elif callable(sub):
+                    path_rx.append(sub(m))
+                else:
+                    path_rx.append(m.expand(sub))
                 pos = m.end()
                 break
     return "".join(path_rx)
