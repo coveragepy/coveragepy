@@ -417,7 +417,7 @@ def _glob_to_regex(pattern: str) -> str:
             if m := rx.match(pattern, pos=pos):
                 if sub is None:
                     raise ConfigError(f"File pattern can't include {m[0]!r}")
-                elif callable(sub):
+                if callable(sub):
                     path_rx.append(sub(m))
                 else:
                     path_rx.append(m.expand(sub))
