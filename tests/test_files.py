@@ -292,6 +292,21 @@ def globs_to_regex_params(
                     ],
                 ),
                 globs_to_regex_params(
+                    ["abc/[-a]/hi.py"],
+                    matches=["abc/-/hi.py", "abc/a/hi.py"],
+                    nomatches=["abc/b/hi.py"],
+                ),
+                globs_to_regex_params(
+                    ["abc/[a-]/hi.py"],
+                    matches=["abc/-/hi.py", "abc/a/hi.py"],
+                    nomatches=["abc/b/hi.py"],
+                ),
+                globs_to_regex_params(
+                    ["abc/[!-a]/hi.py"],
+                    matches=["abc/b/hi.py"],
+                    nomatches=["abc/-/hi.py", "abc/a/hi.py", "abc//hi.py"],
+                ),
+                globs_to_regex_params(
                     ["abc/[^a]/hi.py"],
                     matches=["abc/^/hi.py", "abc/a/hi.py"],
                     nomatches=["abc/b/hi.py", "abc/z/hi.py"],
