@@ -489,6 +489,20 @@ class HtmlDeltaTest(HtmlTestHelpers, CoverageTest):
         assert "htmlcov/helper2_py.html" in self.files_written
         assert "htmlcov/main_file_py.html" in self.files_written
 
+    def test_deleted_page_is_regenerated(self) -> None:
+        self.create_initial_files()
+        self.run_coverage()
+        self.assert_exists("htmlcov/helper1_py.html")
+
+        # Delete one generated page, keeping status.json. Nothing about the
+        # source or data has changed, but the missing page must be written
+        # again instead of leaving the index linking to a missing file.
+        os.remove("htmlcov/helper1_py.html")
+        self.run_coverage()
+
+        self.assert_exists("htmlcov/helper1_py.html")
+        assert "htmlcov/helper1_py.html" in self.files_written
+
     def test_dont_overwrite_gitignore(self) -> None:
         self.create_initial_files()
         self.make_file("htmlcov/.gitignore", "# ignore nothing")
