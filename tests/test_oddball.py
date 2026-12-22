@@ -283,6 +283,43 @@ class MemoryFumblingTest(CoverageTest):
             del tracer
         assert sys.getrefcount(trace_arcs) == before
 
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has this issue")
+    def test_ctracer_call_non_ascii_event(self) -> None:
+        # CTracer is only sometimes importable when pylint runs.
+        # pylint: disable=import-error, no-name-in-module, useless-suppression, not-callable
+        from coverage.tracer import CTracer
+
+        tracer = CTracer()
+        with pytest.raises(UnicodeEncodeError):
+            tracer(sys._getframe(), "\u00e9", None)  # type: ignore[operator]
+
+    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has this issue")
+    def test_ctracer_start_bad_bool(self) -> None:
+        # A raising __bool__ used to leave the tracer started with a pending
+        # exception, producing a SystemError.  It must fail before mutating
+        # the trace state and remain startable afterwards.
+        # pylint: disable=import-error, no-name-in-module, useless-suppression
+        from coverage.tracer import CTracer
+
+        class BadBool:
+            """A boolean context that raises."""
+
+            def __bool__(self) -> bool:
+                raise ValueError("bad bool")
+
+        old_trace = sys.gettrace()
+        tracer = CTracer()
+        tracer.trace_arcs = BadBool()
+        with pytest.raises(ValueError, match="bad bool"):
+            tracer.start()
+        assert sys.gettrace() is old_trace
+
+        if not env.METACOV:
+            tracer.trace_arcs = False
+            tracer.start()
+            tracer.stop()
+            sys.settrace(old_trace)
+
     @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has refcounting issues")
     def test_cfiledisposition_frees_memory(self) -> None:
         import tracemalloc  # PyPy doesn't have tracemalloc.
