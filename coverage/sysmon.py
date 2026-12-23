@@ -389,10 +389,9 @@ class SysMonitor(Tracer):
                 byte_to_line=b2l,
                 branch_resolver=None,
             )
-            self.code_infos[id(code)] = code_info
-            self.code_objects.append(code)
-
             if tracing_code:
+                self.code_infos[id(code)] = code_info
+                self.code_objects.append(code)
                 if self.stats is not None:
                     self.stats["start_tracing"] += 1
                 with self.lock:
