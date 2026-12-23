@@ -695,6 +695,20 @@ class PathAliasesTest(CoverageTest):
             r"project\module\tests\file.py",
         )
 
+    def test_relative_nested_directory_with_same_name(self) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2072
+        aliases = PathAliases(relative=True)
+        self.assert_mapped(
+            aliases,
+            "features/templates.py",
+            "features/templates.py",
+        )
+        self.assert_mapped(
+            aliases,
+            "pkg/features/templates.py",
+            "pkg/features/templates.py",
+        )
+
     @pytest.mark.skipif(env.WINDOWS, reason="This test assumes Unix file system")
     def test_implicit_relative_windows_on_linux(self) -> None:
         # https://github.com/coveragepy/coveragepy/issues/991
