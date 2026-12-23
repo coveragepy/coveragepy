@@ -701,12 +701,12 @@ class PathAliasesTest(CoverageTest):
         self.assert_mapped(
             aliases,
             "features/templates.py",
-            "features/templates.py",
+            os_sep("features/templates.py"),
         )
         self.assert_mapped(
             aliases,
             "pkg/features/templates.py",
-            "pkg/features/templates.py",
+            os_sep("pkg/features/templates.py"),
         )
 
     @pytest.mark.skipif(env.WINDOWS, reason="This test assumes Unix file system")
