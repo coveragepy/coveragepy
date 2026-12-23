@@ -15,7 +15,7 @@ import threading
 import tokenize
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import CodeType
 from typing import Any, NewType, cast
 
@@ -28,6 +28,7 @@ from coverage.parser import multiline_map_from_text
 from coverage.python import get_python_source
 from coverage.types import (
     AnyCallable,
+    TArc,
     TFileDisposition,
     TLineNo,
     TOffset,
@@ -180,6 +181,18 @@ class CodeInfo:
     # Lazily-created resolver of branch events to arcs, created on the
     # first branch event in the code object.
     branch_resolver: BranchArcResolver | None
+    # Arcs from branch events whose destination line hasn't executed yet,
+    # waiting to be promoted when (if) the destination line runs.  Used to
+    # discard arcs from branch events that fire on exception paths, where
+    # control unwinds past the destination line without ever running it.
+    pending_arcs: dict[TLineNo, set[TLineNo]] = field(default_factory=dict)
+
+    # Lines that have run in this code object, in both their actual and
+    # de-multilined form.  Unlike the (line, line) self-arcs in file_data,
+    # this set survives a Collector.flush_data(), so branch arcs to
+    # already-run lines still commit immediately after a save() or
+    # get_data() flushes the file data.
+    seen_lines: set[TLineNo] = field(default_factory=set)
 
     # The last line seen executing in this code object, used to record
     # sequential fall-through arcs that aren't the result of a branch.
@@ -457,6 +470,15 @@ class SysMonitor(Tracer):
         # wouldn't have enabled this event if they were.
         arc = (line_number, line_number)
         code_info.file_data.add(arc)  # type: ignore
+        # Remember the line as run, in both its actual and de-multilined
+        # form.  The self-arc above can't serve as the has-run marker for
+        # branch arcs across a flush: a Collector.flush_data() clears
+        # file_data, and this line's LINE event won't fire again, so the
+        # self-arc can never be re-added.
+        code_info.seen_lines.add(line_number)
+        code_info.seen_lines.add(
+            self.get_multiline_map(code.co_filename).get(line_number, line_number)
+        )
 
         # The self-arc above is later resolved to a real branch arc, but only
         # when the line has a single possible destination.  A line with a
@@ -470,7 +492,56 @@ class SysMonitor(Tracer):
             code_info.file_data.add((last_line, line_number))  # type: ignore
         code_info.last_line = line_number
         # log(f"adding {arc=}")
+        if code_info.pending_arcs:
+            self._promote_pending_arcs(code_info, code, line_number)
         return DISABLE
+
+    def _promote_pending_arcs(
+        self, code_info: CodeInfo, code: CodeType, line_number: TLineNo
+    ) -> None:
+        """Promote pending branch arcs that end at `line_number`.
+
+        Branch arc destinations are de-multilined to the first line of their
+        statement, but LINE events fire with the actual line, so a
+        continuation line executing must also promote arcs pending for the
+        statement's first line.
+        """
+        assert code_info.file_data is not None
+        from_lines = code_info.pending_arcs.pop(line_number, None)
+        dest_line = line_number
+        if from_lines is None:
+            multiline_map = self.get_multiline_map(code.co_filename)
+            mapped = multiline_map.get(line_number, line_number)
+            if mapped != line_number:
+                from_lines = code_info.pending_arcs.pop(mapped, None)
+                dest_line = mapped
+        if from_lines is not None:
+            for from_line in from_lines:
+                arc = (from_line, dest_line)
+                code_info.file_data.add(arc)  # type: ignore
+                # log(f"promoting {arc=}")
+
+    def _record_branch_arc(self, code_info: CodeInfo, arc: TArc) -> None:
+        """Record an arc produced by a branch event.
+
+        Some branch events fire on exception paths: on Python 3.14, an
+        ``async for`` loop whose iterator raises still emits the loop-exit
+        branch event, even though control unwinds past the destination line
+        without running it.  The destination line of a genuine branch always
+        executes, so if the destination line hasn't run yet, hold the arc
+        until it does; if it never runs, the arc is discarded.
+        """
+        assert code_info.file_data is not None
+        dest = arc[1]
+        if dest < 0 or dest in code_info.seen_lines:
+            # Exit arcs have no line that could ever vouch for them, and
+            # back-edges point at a line that has already run.  seen_lines,
+            # not a file_data self-arc, is the has-run marker: file_data is
+            # cleared by a flush, and a line's LINE event fires only once
+            # per code object, so the self-arc can't be re-added after one.
+            code_info.file_data.add(arc)  # type: ignore
+        else:
+            code_info.pending_arcs.setdefault(dest, set()).add(arc[0])
 
     @panopticon("code", "@", "@")
     def sysmon_branch_either(
@@ -494,7 +565,7 @@ class SysMonitor(Tracer):
             )
         arc = resolver.resolve(instruction_offset, destination_offset)
         if arc is not None:
-            code_info.file_data.add(arc)  # type: ignore
+            self._record_branch_arc(code_info, arc)
             # log(f"adding {arc=}")
         else:
             # This could be an exception jumping from line to line.
@@ -504,7 +575,7 @@ class SysMonitor(Tracer):
                 l2 = code_info.byte_to_line.get(destination_offset)
                 if l2 is not None and l1 != l2:
                     arc = (l1, l2)
-                    code_info.file_data.add(arc)  # type: ignore
+                    self._record_branch_arc(code_info, arc)
                     # log(f"adding unforeseen {arc=}")
 
         return DISABLE
