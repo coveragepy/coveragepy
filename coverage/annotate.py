@@ -61,7 +61,7 @@ class AnnotateReporter:
 
         """
         self.directory = directory
-        self.coverage.get_data()
+        self.coverage.get_data().set_query_contexts(self.config.report_contexts)
         for fr, analysis in get_analysis_to_report(self.coverage, morfs):
             self.annotate_file(fr, analysis)
 
@@ -101,6 +101,8 @@ class AnnotateReporter:
                     covered = j >= len(missing) or missing[j] > lineno
                 if self.blank_re.match(line):
                     dest.write("  ")
+                elif lineno in excluded:
+                    dest.write("- ")
                 elif self.else_re.match(line):
                     # Special logic for lines containing only "else:".
                     if j >= len(missing):
@@ -109,8 +111,6 @@ class AnnotateReporter:
                         dest.write("! ")
                     else:
                         dest.write("> ")
-                elif lineno in excluded:
-                    dest.write("- ")
                 elif covered:
                     dest.write("> ")
                 else:

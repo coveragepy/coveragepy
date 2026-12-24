@@ -2,11 +2,6 @@ a:hover {
     text-decoration: underline;
 }
 
-img.tideliftlogo {
-    border: 1px solid #888;
-    margin-top: .5em !important;
-}
-
 .rst-content ol.arabic li {
     margin-bottom: 12px;
 }

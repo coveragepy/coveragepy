@@ -28,6 +28,67 @@ See ``news/*.rst`` files for upcoming changelog fragments.
 
 .. scriv-insert-here
 
+.. _changelog-7.18.0:
+
+Version 7.18.0 — 2026-11-29
+---------------------------
+
+- Feature: ``[run] source`` (and ``--source``) entries can now be glob
+  patterns, for example ``packages/*/src``. A pattern is expanded to the
+  directories it matches when measurement starts, so monorepo packages are
+  measured, and their un-executed files reported, without listing each one.
+  A pattern that matches nothing issues a warning. Closes `issue 2400`_.
+
+- Feature: two new methods for plug-ins to use in their test suites, as
+  requested in `issue 920`_.  The :meth:`.Coverage.get_plugins` method returns
+  the currently registered plug-ins, including disabled ones. The
+  :meth:`.CoveragePlugin.is_enabled` method reports their current enabled
+  state.
+
+- Fix: ``lcov`` output now marks functions as starting on the first
+  non-signature line, fixing errors about "inconsistent" tracefiles during
+  combination.  Closed `issue 2394`_.
+
+- Fix: XML and LCOV reports now honor the report context filter when
+  calculating coverage.
+
+- Fix: when two source roots each contained a package with the same name, the
+  XML report kept only one of the same-named files while still counting the
+  lines of both, so ``lines-valid`` disagreed with the ``<line>`` elements in
+  the document.  Closes `issue 1291`_.
+
+- Fix: with ``[html] show_contexts`` enabled, re-running the HTML report kept
+  pages whose lines were unchanged, even when the contexts were different, so
+  they showed stale contexts. Closes `issue 2372`_.
+
+- Fix: with the C tracer and branch coverage, an error while starting to trace
+  a function call (for example, ``RecursionError`` from ``should_trace`` when a
+  new file is entered near the recursion limit) left the previous call's file
+  in place. If the exception was caught, the function's return recorded arcs in
+  that other file, which could report lines as executed that never ran. Now a
+  call that fails to start records nothing, closing `issue 2385`_.
+
+- Fix: missing branch explanations for exits from a ``finally`` clause could
+  incorrectly say a condition was always true, even when it was false while an
+  exception or return was pending. These explanations now describe the missing
+  jump without attributing it solely to the condition. Fixes `issue 867`_.
+
+- Fix: if a directory for the data file or a report couldn't be created, the
+  error was a raw traceback.  Now the error message names the file that was
+  being written.
+
+- Performance: line coverage reports are faster when many measurement contexts
+  cover the same file.
+
+.. _issue 867: https://github.com/coveragepy/coveragepy/issues/867
+.. _issue 920: https://github.com/coveragepy/coveragepy/issues/920
+.. _issue 1291: https://github.com/nedbat/coveragepy/issues/1291
+.. _issue 2372: https://github.com/coveragepy/coveragepy/issues/2372
+.. _issue 2385: https://github.com/coveragepy/coveragepy/issues/2385
+.. _issue 2394: https://github.com/coveragepy/coveragepy/issues/2394
+.. _issue 2400: https://github.com/coveragepy/coveragepy/issues/2400
+
+
 .. _changelog-7.17.5:
 
 Version 7.17.5 — 2026-11-23
@@ -40,7 +101,7 @@ Version 7.17.5 — 2026-11-23
   local files can't replace other modules.
 
 - Fix: local plugins interfered with ``erase`` and ``combine`` as reported in
-  `issue 1726`_. This is now fixed (`pull 2253`_).
+  `issue 1726`_ and `issue 1979`_. This is now fixed (`pull 2253`_).
 
 - Fix: with the sysmon core on Python 3.14, starting and stopping a second
   Coverage object stopped the first one from measuring code it had already
@@ -61,6 +122,7 @@ Version 7.17.5 — 2026-11-23
   (`pull 2396`_).
 
 .. _issue 1726: https://github.com/coveragepy/coveragepy/issues/1726
+.. _issue 1979: https://github.com/coveragepy/coveragepy/issues/1979
 .. _pull 2253: https://github.com/coveragepy/coveragepy/pull/2253
 .. _issue 2302: https://github.com/coveragepy/coveragepy/issues/2302
 .. _issue 2358: https://github.com/coveragepy/coveragepy/issues/2358
@@ -93,7 +155,7 @@ Version 7.17.4 — 2026-11-20
   the contexts for every line in the file. Now they only have the contexts for
   their own lines. Closes `issue 2374`_.
 
-- The first entry in a ``[paths]`` list is the result path, and must be an
+- Fix: The first entry in a ``[paths]`` list is the result path, and must be an
   actual file path.  If it contained wildcards, the rule could never be used
   and was silently ignored.  It is now reported as a configuration error.
   Closes `issue 1531`_.
@@ -199,8 +261,8 @@ Version 7.17.1 — 2026-11-03
 - Fix: ``--source=/`` measured no files. A file system root can't be a source
   directory, so now it is an error. Closes `issue 2291`_.
 
-- In an abundance of caution, prevent forged SQLite journal files from deleting
-  files they shouldn't.
+- Fix: In an abundance of caution, prevent forged SQLite journal files from
+  deleting files they shouldn't.
 
 .. _issue 2167: https://github.com/coveragepy/coveragepy/issues/2167
 .. _issue 2291: https://github.com/coveragepy/coveragepy/issues/2291
@@ -1057,7 +1119,7 @@ Version 7.10.0 — 2025-07-24
 
 - Two new exclusion patterns are part of the defaults: ``...`` is automatically
   excluded as a line and ``if TYPE_CHECKING:`` is excluded as a branch.  Closes
-  `issue 831`_.
+  `issue 831`_ and `issue 970`_.
 
 - A new command-line option: ``--save-signal=USR1`` specifies a signal that
   coverage.py will listen for.  When the signal is sent, the coverage data will
@@ -1088,6 +1150,7 @@ Version 7.10.0 — 2025-07-24
 .. _issue 378: https://github.com/coveragepy/coveragepy/issues/378
 .. _issue 689: https://github.com/coveragepy/coveragepy/issues/689
 .. _issue 831: https://github.com/coveragepy/coveragepy/issues/831
+.. _issue 970: https://github.com/coveragepy/coveragepy/issues/970
 .. _issue 1308: https://github.com/coveragepy/coveragepy/issues/1308
 .. _issue 1673: https://github.com/coveragepy/coveragepy/issues/1673
 .. _issue 1845: https://github.com/coveragepy/coveragepy/issues/1845
@@ -1459,12 +1522,15 @@ Version 7.6.0 — 2024-07-11
 --------------------------
 
 - Exclusion patterns can now be multi-line, thanks to `Daniel Diniz <pull
-  1807_>`_.  This enables many interesting exclusion use-cases, including those
-  requested in issues `118 <issue 118_>`_ (entire files), `996
-  <issue 996_>`_ (multiple lines only when appearing together), `1741
-  <issue 1741_>`_ (remainder of a function), and `1803 <issue 1803_>`_
-  (arbitrary sequence of marked lines).  See the :ref:`multi_line_exclude`
-  section of the docs for more details and examples.
+  1807_>`_.  This enables many interesting exclusion use-cases, such as:
+
+  - excluding entire files (`issue 118`_);
+  - excluding multiple lines only when appearing together (`issue 996`_);
+  - excluding the remainder of a function (`issue 1741`_);
+  - excluding an arbitrary sequence of marked lines (`issue 1803`_).
+
+  See the :ref:`multi_line_exclude` section of the docs for more details and
+  examples.
 
 - The JSON report now includes per-function and per-class coverage information.
   Thanks to `Daniel Diniz <pull 1809_>`_ for getting the work started. This

@@ -142,7 +142,7 @@ filterwarnings = [
     "error::pytest.PytestCollectionWarning",
 ]
 
-verbosity_assertions = "5"
+verbosity_assertions = 5
 
 ## Scriv
 

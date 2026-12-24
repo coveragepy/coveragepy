@@ -9,6 +9,7 @@ on:
       - main
       - nedbat/*
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 defaults:
@@ -91,7 +92,9 @@ jobs:
       matrix:
         os:
           - ubuntu
-          - macos
+          # GitHub mac runners are impossible to schedule. Someday put macos
+          # back in rotation, but for now, this will unblock pull requests.
+          #- macos
           - windows
         os-version:
           - latest
@@ -111,13 +114,15 @@ jobs:
           - "3.16"
           - "3.16t"
           - "pypy-3.11"
+        skip-coverage:
+          - false
 
-        include:
+        #include:
           # Mac PyPy is the slowest to measure, and adds nothing to the
           # coverage data, so only run its tests.
-          - os: macos
-            python-version: "pypy-3.11"
-            skip-coverage: true
+          #- os: macos
+          #  python-version: "pypy-3.11"
+          #  skip-coverage: true
 
         #
         # If we need to exclude any combinations, do it like this:
