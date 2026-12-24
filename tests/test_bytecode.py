@@ -45,28 +45,28 @@ class BytecodeTest(CoverageTest):
 
 
 BYTE_TO_LINE_CODE = (
-    """\
-import sys
+    dedent("""\
+        import sys
 
-def f(x):
-    try:
-        with open(x) as fx:
-            return [l for l in fx if l]
-    except OSError:
-        return None
-    finally:
-        print("done")
+        def f(x):
+            try:
+                with open(x) as fx:
+                    return [l for l in fx if l]
+            except OSError:
+                return None
+            finally:
+                print("done")
 
-class C:
-    def m(self, *args, **kwargs):
-        return {k: v for k, v in kwargs.items() if v} or args
+        class C:
+            def m(self, *args, **kwargs):
+                return {k: v for k, v in kwargs.items() if v} or args
 
-async def g(n):
-    async for i in n:
-        yield (lambda: i)()
+        async def g(n):
+            async for i in n:
+                yield (lambda: i)()
 
-LONG = [
-"""
+        LONG = [
+        """)
     + "".join(f"    {i},\n" for i in range(400))
     + "]\n"
 )
