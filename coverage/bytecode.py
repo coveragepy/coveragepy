@@ -84,8 +84,6 @@ class ByteToLine:
 
     """
 
-    __slots__ = ("lines",)
-
     def __init__(self, code: CodeType) -> None:
         # co_lines() ranges start at 0 and follow each other with no gaps, so
         # the code unit at offset N is at index N // 2.
