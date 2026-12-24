@@ -38,6 +38,11 @@ You will also need the :ref:`parallel option <config_run_parallel>` to collect
 separate data for each process, and the :ref:`coverage combine <cmd_combine>`
 command to combine them together before reporting.
 
+Relative file paths in ``data_file``, ``source_dirs``, ``omit``, and
+``include``, and existing directories in ``source``, are interpreted relative
+to the directory where you started coverage, even in subprocesses that run in
+other directories.
+
 The patch setting should work for most cases, but if you have a more unusual
 situation, you might need to coordinate the mechanisms yourself.  The
 :ref:`manual_subprocesses` section below describes the details.
@@ -128,6 +133,12 @@ as the name of the :ref:`configuration file <config>` to use.
 To arrange all this, you have to do two things: set a value for the
 ``COVERAGE_PROCESS_START`` environment variable, and then configure Python to
 invoke :func:`coverage.process_startup` when Python processes start.
+
+Each process interprets relative file paths in the configuration file relative
+to its own current directory, not to the location of the file.  If your
+subprocesses run in other directories, use absolute paths.  For example, set an
+environment variable to your project directory, and use it in the
+:ref:`configuration file <config>`: ``data_file = ${PROJECT_DIR}/.coverage``.
 
 How you set ``COVERAGE_PROCESS_START`` depends on the details of how you create
 subprocesses.  As long as the environment variable is visible in your

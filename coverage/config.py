@@ -20,6 +20,7 @@ from tomllib import TOMLDecodeError
 from typing import Any, Final
 
 from coverage.exceptions import ConfigError
+from coverage.files import abs_file
 from coverage.misc import human_sorted_items, isolate_module, substitute_variables
 from coverage.tomlconfig import TomlConfigParser
 from coverage.types import (
@@ -619,6 +620,8 @@ class CoverageConfig(TConfigurable, TPluginConfig):
             elif isinstance(v, str):
                 v = abs_fn(v)
             data[k] = v
+        for k in ["run_include", "run_omit"]:
+            data[k] = [abs_pattern(p) for p in data[k] or []]
         return base64.b64encode(json.dumps(data).encode()).decode()
 
     @classmethod
@@ -641,6 +644,13 @@ def abs_path_if_exists(path: str) -> str:
         return os.path.abspath(path)
     else:
         return path
+
+
+def abs_pattern(pattern: str) -> str:
+    """Make a file pattern absolute if it depends on the current directory."""
+    if pattern.startswith(("*", "?", "\\")) or not re.search(r"[\\/]", pattern):
+        return pattern
+    return abs_file(pattern)
 
 
 def process_regexlist(name: str, option: str, values: list[str]) -> list[str]:
