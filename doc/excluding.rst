@@ -7,6 +7,10 @@
 
 .. [[[cog
     from cog_helpers import show_configs
+    from coverage.config import (
+        DEFAULT_EXCLUDE_WITH_DOCS,
+        DEFAULT_PARTIAL_WITH_DOCS,
+    )
 .. ]]]
 .. [[[end]]] (sum: 1B2M2Y8Asg)
 
@@ -82,7 +86,7 @@ lines are automatically excluded:
 - Any line with only ``...`` in the code, for excluding placeholder function
   bodies.
 
-For branch coverage, these kinds of branches are automatically excluded:
+For branch coverage, these branches are automatically excluded:
 
 - A branch with a comment like ``# pragma: no branch``, including differences
   in spacing and letter case.
@@ -93,6 +97,103 @@ For branch coverage, these kinds of branches are automatically excluded:
 - A branch just for type checkers: ``if TYPE_CHECKING:``.
 
 .. version-added:: 7.10 the ``...`` and ``TYPE_CHECKING`` defaults.
+
+The exact regular expressions for the defaults get quite intricate. You might
+need them if you are replacing some of the defaults and want to keep others.
+The built-in defaults are the same as these settings:
+
+.. [[[cog
+    ini_lines = [
+        "[report]",
+    ]
+    toml_lines = [
+        "[tool.coverage.report]",
+    ]
+    for setting, defaults in [
+        ("exclude_lines", DEFAULT_EXCLUDE_WITH_DOCS),
+        ("partial_branches", DEFAULT_PARTIAL_WITH_DOCS),
+    ]:
+        ini_lines += [f"{setting} ="]
+        toml_lines += [f"{setting} = ["]
+        for doc, rx in defaults:
+            ini_lines += [f"    ; {doc}", f"    {rx}"]
+            toml_lines += [f"    # {doc}", f"    '{rx}',"]
+        toml_lines += ["]"]
+
+    show_configs(
+        ini=("\n".join(ini_lines)),
+        toml=("\n".join(toml_lines)),
+    )
+.. ]]]
+
+.. tabs::
+
+    .. code-tab:: toml
+        :caption: pyproject.toml
+
+        [tool.coverage.report]
+        exclude_lines = [
+            # The usual comment: `# pragma: no cover`
+            '(?i:#\s*pragma[:\s]?\s*no\s*cover)',
+            # Any line with only `...`, or a one-line function definition with `...` as the body
+            '^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)',
+            # Any `if TYPE_CHECKING:` clause
+            '^\s*if (typing\.)?TYPE_CHECKING:',
+        ]
+        partial_branches = [
+            # The usual comment: `# pragma: no branch`
+            '(?i:#\s*pragma[:\s]?\s*no\s*branch)',
+        ]
+
+    .. code-tab:: ini
+        :caption: .coveragerc
+
+        [report]
+        exclude_lines =
+            ; The usual comment: `# pragma: no cover`
+            (?i:#\s*pragma[:\s]?\s*no\s*cover)
+            ; Any line with only `...`, or a one-line function definition with `...` as the body
+            ^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)
+            ; Any `if TYPE_CHECKING:` clause
+            ^\s*if (typing\.)?TYPE_CHECKING:
+        partial_branches =
+            ; The usual comment: `# pragma: no branch`
+            (?i:#\s*pragma[:\s]?\s*no\s*branch)
+
+    .. code-tab:: toml
+        :caption: .coveragerc.toml
+
+        # You can also use sections like [tool.coverage.report]
+        [report]
+        exclude_lines = [
+            # The usual comment: `# pragma: no cover`
+            '(?i:#\s*pragma[:\s]?\s*no\s*cover)',
+            # Any line with only `...`, or a one-line function definition with `...` as the body
+            '^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)',
+            # Any `if TYPE_CHECKING:` clause
+            '^\s*if (typing\.)?TYPE_CHECKING:',
+        ]
+        partial_branches = [
+            # The usual comment: `# pragma: no branch`
+            '(?i:#\s*pragma[:\s]?\s*no\s*branch)',
+        ]
+
+    .. code-tab:: ini
+        :caption: setup.cfg or tox.ini
+
+        [coverage:report]
+        exclude_lines =
+            ; The usual comment: `# pragma: no cover`
+            (?i:#\s*pragma[:\s]?\s*no\s*cover)
+            ; Any line with only `...`, or a one-line function definition with `...` as the body
+            ^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)
+            ; Any `if TYPE_CHECKING:` clause
+            ^\s*if (typing\.)?TYPE_CHECKING:
+        partial_branches =
+            ; The usual comment: `# pragma: no branch`
+            (?i:#\s*pragma[:\s]?\s*no\s*branch)
+
+.. [[[end]]] (sum: GepXLtfFDW)
 
 
 Advanced exclusion
@@ -155,7 +256,7 @@ all of them by adding a regex to the exclusion list:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.report]
         [report]
         exclude_also = [
             "def __repr__",
@@ -168,7 +269,7 @@ all of them by adding a regex to the exclusion list:
         exclude_also =
             def __repr__
 
-.. [[[end]]] (sum: pma7Vgh8a0)
+.. [[[end]]] (sum: Y52QwW+Ch0)
 
 For example, here's a list of exclusions I've used:
 
@@ -244,7 +345,7 @@ For example, here's a list of exclusions I've used:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.report]
         [report]
         exclude_also = [
             'def __repr__',
@@ -275,7 +376,7 @@ For example, here's a list of exclusions I've used:
             class .*\bProtocol\):
             @(abc\.)?abstractmethod
 
-.. [[[end]]] (sum: QV2NECVQ1X)
+.. [[[end]]] (sum: 1AnE3e/1ja)
 
 The :ref:`config_report_exclude_also` option adds regexes to the built-in
 default list so that you can add your own exclusions.  The older
@@ -361,7 +462,7 @@ Here are some examples:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.report]
         [report]
         exclude_also = [
             # 1. Exclude an except clause of a specific form:
@@ -384,7 +485,7 @@ Here are some examples:
             ; 3. A pragma comment that excludes an entire file:
             \A(?s:.*# pragma: exclude file.*)\Z
 
-.. [[[end]]] (sum: LAn0Y4yP/X)
+.. [[[end]]] (sum: 2SWh2S1+gG)
 
 The first regex matches a specific except line followed by a specific function
 call.  Both lines must be present for the exclusion to take effect. Note that

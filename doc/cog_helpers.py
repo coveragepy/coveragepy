@@ -18,7 +18,9 @@ os.environ["COLUMNS"] = "80"
 import contextlib
 import io
 import re
+import sys
 import textwrap
+from unittest import mock
 
 import cog  # pylint: disable=import-error
 
@@ -30,10 +32,12 @@ def show_help(cmd):
     """
     Insert the help output from a command.
     """
-    with contextlib.redirect_stdout(io.StringIO()) as stdout:
+    with (
+        contextlib.redirect_stdout(io.StringIO()) as stdout,
+        mock.patch.object(sys, "argv", ["coverage"]),
+    ):
         CoverageScript().command_line([cmd, "--help"])
     help_text = stdout.getvalue()
-    help_text = help_text.replace("__main__.py", "coverage")
     help_text = re.sub(r"(?m)^Full doc.*$", "", help_text)
     help_text = help_text.rstrip()
 
@@ -48,9 +52,11 @@ def _read_config(text, fname):
 
     Returns the prepared text, and a dict of the settings.
     """
-    # Text will be triple-quoted with an initial ignored newline.
-    assert text[0] == "\n"
-    text = textwrap.dedent(text[1:])
+    # Text can be triple-quoted with an initial ignored newline.
+    if text[0] == "\n":
+        text = text[1:]
+    text = text.rstrip()
+    text = textwrap.dedent(text)
 
     os.makedirs("tmp", exist_ok=True)
     with open(f"tmp/{fname}", "w", encoding="utf-8") as f:
@@ -89,7 +95,8 @@ def show_configs(ini, toml):
             )
 
     ini2 = re.sub(r"(?m)^\[", "[coverage:", ini)
-    toml2 = "# You can also use sections like [tool.coverage.run]\n"
+    toml_sect = toml.splitlines()[0]
+    toml2 = f"# You can also use sections like {toml_sect}\n"
     toml2 += toml.replace("[tool.coverage.", "[")
 
     print()
@@ -104,3 +111,4 @@ def show_configs(ini, toml):
         print(f"        :caption: {name}")
         print()
         print(textwrap.indent(text, " " * 8))
+        print()

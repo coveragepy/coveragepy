@@ -409,10 +409,7 @@ class HtmlReporter:
         # Write function and class index pages.
         self.write_region_index_pages(files_to_report)
 
-        return (
-            self.index_pages["file"].totals.n_statements
-            and self.index_pages["file"].totals.pc_covered
-        )
+        return self.index_pages["file"].totals.pc_covered
 
     def make_directory(self) -> None:
         """Make sure our htmlcov directory exists."""
@@ -743,7 +740,8 @@ class IncrementalChecker:
     NOTE = (
         "This file is an internal implementation detail to speed up HTML report"
         + " generation. Its format can change at any time. You might be looking"
-        + " for the JSON report: https://coverage.rtfd.io/cmd.html#cmd-json"
+        + " for the JSON report:"
+        + " https://coverage.readthedocs.io/en/latest/commands/cmd_json.html"
     )
 
     def __init__(self, directory: str) -> None:

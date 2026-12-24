@@ -64,9 +64,10 @@ jobs:
   lint:
     name: "Pylint etc"
     # Because pylint can report different things on different OS's (!)
-    # (https://github.com/PyCQA/pylint/issues/3489), run this on Mac where local
-    # pylint gets run.
-    runs-on: macos-latest
+    # (https://github.com/PyCQA/pylint/issues/3489), we might need to run this
+    # on Mac where local pylint gets run. But hopefully we won't have to,
+    # because GitHub's mac runners are wildly overloaded.
+    runs-on: ubuntu-latest
 
     needs: changed
     if:
@@ -184,7 +185,7 @@ jobs:
           persist-credentials: false
 
       - name: "Install prek"
-        uses: j178/prek-action@v3.1.1
+        uses: j178/prek-action@v3.1.2
         with:
           prek-version: latest-known
           # Only to run zizmor at the version pinned in .pre-commit-config.yaml.

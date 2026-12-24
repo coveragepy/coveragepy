@@ -206,10 +206,7 @@ setup_args = dict(
     url="https://github.com/coveragepy/coveragepy",
     project_urls={
         "Documentation": version_data["__url__"],
-        "Funding": (
-            "https://tidelift.com/subscription/pkg/pypi-coverage"
-            + "?utm_source=pypi-coverage&utm_medium=referral&utm_campaign=pypi"
-        ),
+        "Funding": "https://github.com/sponsors/nedbat",
         "Issues": "https://github.com/coveragepy/coveragepy/issues",
         "Mastodon": "https://hachyderm.io/@coveragepy",
         "Mastodon (nedbat)": "https://hachyderm.io/@nedbat",

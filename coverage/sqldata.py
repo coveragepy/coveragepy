@@ -1098,6 +1098,15 @@ class CoverageData:
                 return row[0] or ""
             return ""  # File was measured, but no tracer associated.
 
+    @contextlib.contextmanager
+    def _preserve_query_context(self) -> Iterator[None]:
+        """Restore the current query context when the block exits."""
+        query_context_ids = self._query_context_ids
+        try:
+            yield
+        finally:
+            self._query_context_ids = query_context_ids
+
     def set_query_context(self, context: str) -> None:
         """Set a context for subsequent querying.
 

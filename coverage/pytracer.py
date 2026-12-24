@@ -195,7 +195,7 @@ class PyTracer(Tracer):
                     self.context = context_maybe
                     started_context = True
                     assert self.switch_context is not None
-                    self.switch_context(self.context)  # pylint: disable=not-callable
+                    self.switch_context(self.context)
                 else:
                     started_context = False
             else:
@@ -326,7 +326,7 @@ class PyTracer(Tracer):
             if self.started_context:
                 assert self.switch_context is not None
                 self.context = None
-                self.switch_context(None)  # pylint: disable=not-callable
+                self.switch_context(None)
 
         return self._cached_bound_method_trace
 

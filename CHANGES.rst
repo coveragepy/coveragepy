@@ -1119,7 +1119,7 @@ Version 7.10.0 — 2025-07-24
 
 - Two new exclusion patterns are part of the defaults: ``...`` is automatically
   excluded as a line and ``if TYPE_CHECKING:`` is excluded as a branch.  Closes
-  `issue 831`_.
+  `issue 831`_ and `issue 970`_.
 
 - A new command-line option: ``--save-signal=USR1`` specifies a signal that
   coverage.py will listen for.  When the signal is sent, the coverage data will
@@ -1150,6 +1150,7 @@ Version 7.10.0 — 2025-07-24
 .. _issue 378: https://github.com/coveragepy/coveragepy/issues/378
 .. _issue 689: https://github.com/coveragepy/coveragepy/issues/689
 .. _issue 831: https://github.com/coveragepy/coveragepy/issues/831
+.. _issue 970: https://github.com/coveragepy/coveragepy/issues/970
 .. _issue 1308: https://github.com/coveragepy/coveragepy/issues/1308
 .. _issue 1673: https://github.com/coveragepy/coveragepy/issues/1673
 .. _issue 1845: https://github.com/coveragepy/coveragepy/issues/1845
@@ -1521,12 +1522,15 @@ Version 7.6.0 — 2024-07-11
 --------------------------
 
 - Exclusion patterns can now be multi-line, thanks to `Daniel Diniz <pull
-  1807_>`_.  This enables many interesting exclusion use-cases, including those
-  requested in issues `118 <issue 118_>`_ (entire files), `996
-  <issue 996_>`_ (multiple lines only when appearing together), `1741
-  <issue 1741_>`_ (remainder of a function), and `1803 <issue 1803_>`_
-  (arbitrary sequence of marked lines).  See the :ref:`multi_line_exclude`
-  section of the docs for more details and examples.
+  1807_>`_.  This enables many interesting exclusion use-cases, such as:
+
+  - excluding entire files (`issue 118`_);
+  - excluding multiple lines only when appearing together (`issue 996`_);
+  - excluding the remainder of a function (`issue 1741`_);
+  - excluding an arbitrary sequence of marked lines (`issue 1803`_).
+
+  See the :ref:`multi_line_exclude` section of the docs for more details and
+  examples.
 
 - The JSON report now includes per-function and per-class coverage information.
   Thanks to `Daniel Diniz <pull 1809_>`_ for getting the work started. This
