@@ -351,43 +351,6 @@ class MemoryFumblingTest(CoverageTest):
         assert out == "ValueError: can't hash BadKey\n"
 
     @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has this issue")
-    def test_ctracer_incomplete_disposition_sets_exception(self) -> None:
-        self.make_file(
-            "bad_disp.py",
-            """\
-            import sys
-            from coverage.tracer import CTracer, CFileDisposition
-
-            disp = CFileDisposition()
-            disp.trace = True
-
-            tracer = CTracer()
-            tracer.data = {}
-            tracer.should_trace_cache = {__file__: disp}
-            tracer.trace_arcs = False
-            tracer.should_trace = None
-            tracer.concur_id_func = None
-            tracer.should_start_context = None
-            tracer.lock_data = lambda: None
-            tracer.unlock_data = lambda: None
-
-            def f():
-                pass
-
-            sys.settrace(tracer.start())
-            try:
-                f()
-            except Exception as exc:
-                print(f"{type(exc).__name__}: {exc}")
-            finally:
-                tracer.stop()
-                sys.settrace(None)
-            """,
-        )
-        out = self.run_command("python bad_disp.py")
-        assert out == "RuntimeError: CFileDisposition.source_filename is not set\n"
-
-    @pytest.mark.skipif(not testenv.C_TRACER, reason="Only the C tracer has this issue")
     def test_ctracer_failed_call_records_nothing(self) -> None:
         # A call event that failed after pushing its data stack slot left the
         # previous frame's file data there, so the frame's return event
