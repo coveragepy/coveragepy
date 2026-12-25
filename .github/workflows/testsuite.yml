@@ -18,6 +18,7 @@ defaults:
 
 env:
   PIP_DISABLE_PIP_VERSION_CHECK: 1
+  BRANCH_TYPE: "${{ github.ref == 'refs/head/main' && 'main' || 'not main' }}"
   COVERAGE_IGOR_VERBOSE: 2
   FORCE_COLOR: 1    # Get colored pytest output
   HYPOTHESIS_PROFILE: ci
@@ -329,6 +330,7 @@ jobs:
           COVERAGE_CONTEXT: "yes"
         run: |
           set -xe
+          COVERAGE_RCFILE=tools/metacov.ini coverage debug config
           python tools/igor.py combine_html
 
       - name: "Upload HTML report"
