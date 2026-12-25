@@ -52,9 +52,11 @@ def _read_config(text, fname):
 
     Returns the prepared text, and a dict of the settings.
     """
-    # Text will be triple-quoted with an initial ignored newline.
-    assert text[0] == "\n"
-    text = textwrap.dedent(text[1:])
+    # Text can be triple-quoted with an initial ignored newline.
+    if text[0] == "\n":
+        text = text[1:]
+    text = text.rstrip()
+    text = textwrap.dedent(text)
 
     os.makedirs("tmp", exist_ok=True)
     with open(f"tmp/{fname}", "w", encoding="utf-8") as f:
@@ -93,7 +95,8 @@ def show_configs(ini, toml):
             )
 
     ini2 = re.sub(r"(?m)^\[", "[coverage:", ini)
-    toml2 = "# You can also use sections like [tool.coverage.run]\n"
+    toml_sect = toml.splitlines()[0]
+    toml2 = f"# You can also use sections like {toml_sect}\n"
     toml2 += toml.replace("[tool.coverage.", "[")
 
     print()
@@ -108,3 +111,4 @@ def show_configs(ini, toml):
         print(f"        :caption: {name}")
         print()
         print(textwrap.indent(text, " " * 8))
+        print()

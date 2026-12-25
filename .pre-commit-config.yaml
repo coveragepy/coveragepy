@@ -15,7 +15,7 @@ repos:
         exclude: "stress_phystoken|\\.py,cover$"
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-format
 
@@ -31,7 +31,7 @@ repos:
     - id: rst-inline-touching-normal
 
   - repo: https://github.com/sphinx-contrib/sphinx-lint
-    rev: v1.0.2
+    rev: v1.1.0
     hooks:
       - id: sphinx-lint
 

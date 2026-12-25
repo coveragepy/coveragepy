@@ -151,16 +151,31 @@ TConfigParser = HandyConfigParser | TomlConfigParser
 
 
 # The default line exclusion regexes.
-DEFAULT_EXCLUDE = [
-    r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(cover|COVER)",
-    r"^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)",
-    r"^\s*if (typing\.)?TYPE_CHECKING:",
+DEFAULT_EXCLUDE_WITH_DOCS = [
+    (
+        "The usual comment: `# pragma: no cover`",  # docs
+        r"(?i:#\s*pragma[:\s]?\s*no\s*cover)",
+    ),
+    (
+        "Any line with only `...`, or a one-line function definition with `...` as the body",  # docs
+        r"^\s*(((async )?def .*?)?[\])]+(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)",
+    ),
+    (
+        "Any `if TYPE_CHECKING:` clause",  # docs
+        r"^\s*if (typing\.)?TYPE_CHECKING:",
+    ),
 ]
 
 # The default partial branch regexes, to be modified by the user.
-DEFAULT_PARTIAL = [
-    r"#\s*(pragma|PRAGMA)[:\s]?\s*(no|NO)\s*(branch|BRANCH)",
+DEFAULT_PARTIAL_WITH_DOCS = [
+    (
+        "The usual comment: `# pragma: no branch`",  # docs
+        r"(?i:#\s*pragma[:\s]?\s*no\s*branch)",
+    ),
 ]
+
+DEFAULT_EXCLUDE = [rx for _, rx in DEFAULT_EXCLUDE_WITH_DOCS]
+DEFAULT_PARTIAL = [rx for _, rx in DEFAULT_PARTIAL_WITH_DOCS]
 
 # The default partial branch regexes, based on Python semantics.
 # These are any Python branching constructs that can't actually execute all
