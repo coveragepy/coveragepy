@@ -411,6 +411,7 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         pdisp = (CFileDisposition *) disposition;
         disp_trace = pdisp->trace;
         if (disp_trace == NULL) {
+            PyErr_SetString(PyExc_RuntimeError, "CFileDisposition.trace is not set");
             goto error;
         }
     }
@@ -419,10 +420,16 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         /* If tracename is a string, then we're supposed to trace. */
         tracename = pdisp->source_filename;
         if (tracename == NULL) {
+            PyErr_SetString(
+                PyExc_RuntimeError, "CFileDisposition.source_filename is not set"
+            );
             goto error;
         }
         file_tracer = pdisp->file_tracer;
         if (file_tracer == NULL) {
+            PyErr_SetString(
+                PyExc_RuntimeError, "CFileDisposition.file_tracer is not set"
+            );
             goto error;
         }
         if (file_tracer != Py_None) {
@@ -437,6 +444,9 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         }
         has_dynamic_filename = pdisp->has_dynamic_filename;
         if (has_dynamic_filename == NULL) {
+            PyErr_SetString(
+                PyExc_RuntimeError, "CFileDisposition.has_dynamic_filename is not set"
+            );
             goto error;
         }
         if (has_dynamic_filename == Py_True) {
