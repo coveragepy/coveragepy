@@ -235,3 +235,17 @@ def test_format_lines_with_arcs(
     result: str,
 ) -> None:
     assert format_lines(statements, lines, arcs) == result
+
+
+def test_format_lines_with_arcs_numeric_order() -> None:
+    assert (
+        format_lines([1, 2, 9, 10, 11], [], [(1, [10, 2, -1, 9])])
+        == "1->2, 1->9, 1->10, 1->exit"
+    )
+
+
+def test_format_lines_with_iterators() -> None:
+    assert (
+        format_lines(iter([1, 2, 3, 4]), iter([2]), iter([(1, [2, 3]), (2, [3])]))
+        == "1->3, 2"
+    )

@@ -471,14 +471,17 @@ def format_lines(
     included in the output as long as start isn't in `lines`.
 
     """
-    line_items = [(pair[0], nice_pair(pair)) for pair in _line_ranges(statements, lines)]
+    line_set = set(lines)
+    line_items = [
+        ((pair[0], False, 0), nice_pair(pair))
+        for pair in _line_ranges(statements, line_set)
+    ]
     if arcs is not None:
-        line_exits = sorted(arcs)
-        for line, exits in line_exits:
-            for ex in sorted(exits):
-                if line not in lines and ex not in lines:
+        for line, exits in arcs:
+            for ex in exits:
+                if line not in line_set and ex not in line_set:
                     dest = ex if ex > 0 else "exit"
-                    line_items.append((line, f"{line}->{dest}"))
+                    line_items.append(((line, ex <= 0, ex), f"{line}->{dest}"))
 
     ret = ", ".join(t[-1] for t in sorted(line_items))
     return ret
