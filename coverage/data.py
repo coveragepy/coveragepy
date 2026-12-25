@@ -179,7 +179,7 @@ def combine_parallel_data(
     classifier = DataFileClassifier()
     combined_any = False
 
-    combined = skipped = errored = 0
+    combined = skipped = errored = empty = 0
     for f in files_to_combine:
         if f == data.data_filename():
             # Sometimes we are combining into a file which is one of the
@@ -215,11 +215,20 @@ def combine_parallel_data(
                     data._debug.write(f"Couldn't combine data file {rel_file_name}: {exc}")
                 delete_this_one = False
             else:
-                data.update(new_data, map_path=map_path)
-                combined += 1
-                combined_any = True
-                if data._debug.should("combine"):
-                    data._debug.write(f"Combined data file {rel_file_name}")
+                if new_data.measured_files():
+                    data.update(new_data, map_path=map_path)
+                    combined += 1
+                    combined_any = True
+                    if data._debug.should("combine"):
+                        data._debug.write(f"Combined data file {rel_file_name}")
+                else:
+                    # The file read fine but held nothing.  That's usually a
+                    # process that was killed while saving, so say so instead
+                    # of counting it as a file that contributed data.
+                    empty += 1
+                    combined_any = True
+                    if data._warn:
+                        data._warn(f"Data file {rel_file_name!r} has no data")
         else:
             skipped += 1
             if data._debug.should("combine"):
@@ -233,8 +242,10 @@ def combine_parallel_data(
     if strict and not combined_any:
         raise NoDataError("No usable data files")
 
-    if message and (combined + skipped + errored > 0):
+    if message and (combined + skipped + errored + empty > 0):
         msg = f"Combined {plural(combined, 'file')}"
+        if empty:
+            msg += f", {empty} with no data"
         if skipped:
             msg += f", skipped {skipped}"
         if errored:
