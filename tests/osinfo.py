@@ -3,6 +3,8 @@
 
 """OS information for testing."""
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 import sys
@@ -81,7 +83,7 @@ elif sys.platform.startswith("linux"):
         """How much RAM is this process using? (Linux implementation)"""
         return _VmB("VmRSS")
 
-else:
+else:  # pragma: not covered if not main
     # Generic implementation.
     def process_ram() -> int:
         """How much RAM is this process using? (stdlib implementation)"""
