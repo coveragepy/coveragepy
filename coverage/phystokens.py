@@ -43,62 +43,23 @@ def _phys_tokens(toks: TokenInfos, lines: list[str]) -> TokenInfos:
     Returns the same values as generate_tokens()
 
     """
-    last_line: str | None = None
-    last_lineno = 0
-    last_ttext: str = ""
+    # Where the last token ended.
+    last_lineno = 1
+    last_col = 0
     for ttype, ttext, (slineno, scol), (elineno, ecol), ltext in toks:
-        if last_lineno != elineno:
-            if last_line and last_line.endswith("\\\n"):
-                # We are at the beginning of a new line, and the last line
-                # ended with a backslash.  We probably have to inject a
-                # backslash token into the stream. Unfortunately, there's more
-                # to figure out.  This code::
-                #
-                #   usage = """\
-                #   HEY THERE
-                #   """
-                #
-                # triggers this condition, but the token text is::
-                #
-                #   '"""\\\nHEY THERE\n"""'
-                #
-                # so we need to figure out if the backslash is already in the
-                # string token or not.
-                inject_backslash = True
-                if last_ttext.endswith("\\"):
-                    inject_backslash = False
-                elif ttype == token.STRING:
-                    if (  # pylint: disable=simplifiable-if-statement
-                        last_line.endswith("\\\n")
-                        and last_line.rstrip(" \\\n").endswith(last_ttext)
-                    ):
-                        # Deal with special cases like such code::
-                        #
-                        #   a = ["aaa",\ # there may be zero or more blanks between "," and "\".
-                        #        "bbb \
-                        #        ccc"]
-                        #
-                        inject_backslash = True
-                    else:
-                        # It's a multi-line string and the first line ends with
-                        # a backslash, so we don't need to inject another.
-                        inject_backslash = False
-                elif ttype in STRING_MIDDLE_TYPES:
-                    inject_backslash = False
-                if inject_backslash:
-                    # Figure out what column the backslash is in.
-                    ccol = len(last_line.split("\n")[-2]) - 1
-                    # Yield the token, with a fake token type.
-                    yield (99999, "\\\n", (slineno, ccol), (slineno, ccol + 2), last_line)
-            # A line with only a backslash continuation has no tokens at all.
-            for lineno in range(last_lineno + 1, slineno):
-                ccol = len(lines[lineno - 1]) - 1
-                yield (99999, "\\\n", (lineno, ccol), (lineno, ccol + 2), lines[lineno - 1])
-            last_line = ltext
-        if ttype not in (tokenize.NEWLINE, tokenize.NL):
-            last_ttext = ttext
+        # If we've moved to a new line, look at the lines we've left. A backslash
+        # at the end of one continues it if it's after the last token. If it's
+        # inside the last token, a string or a comment, we already have it.
+        for lineno in range(last_lineno, slineno):
+            line = lines[lineno - 1]
+            if line.endswith("\\") and len(line) > last_col:
+                # Yield the backslash, with a fake token type.
+                ccol = len(line) - 1
+                yield (99999, "\\\n", (lineno, ccol), (lineno, ccol + 2), line + "\n")
+            last_col = 0
         yield (ttype, ttext, (slineno, scol), (elineno, ecol), ltext)
         last_lineno = elineno
+        last_col = ecol
 
 
 def find_soft_key_lines(source: str) -> set[TLineNo]:
