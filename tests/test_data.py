@@ -1027,6 +1027,28 @@ class CoverageDataFilesTest(CoverageTest):
         combine_parallel_data(covdata)
         assert_line_counts(covdata, SUMMARY_1)
 
+    def test_combining_an_empty_data_file(self) -> None:
+        # A process killed while saving can leave a valid data file with no
+        # data in it.  Combining should say so, instead of counting the file
+        # as one that contributed data.
+        # https://github.com/coveragepy/coveragepy/issues/2462
+        covdata1 = DebugCoverageData(suffix=True)
+        covdata1.add_lines(LINES_1)
+        covdata1.write()
+        empty = DebugCoverageData(suffix=True)
+        empty.add_lines({})
+        empty.write()
+
+        warnings: list[str] = []
+        messages: list[str] = []
+        covdata = DebugCoverageData(warn=warnings.append)
+        combine_parallel_data(covdata, message=messages.append)
+
+        assert_line_counts(covdata, SUMMARY_1)
+        assert len(warnings) == 1
+        assert re.search(r"Data file '.*' has no data", warnings[0])
+        assert messages == ["Combined 1 file, 1 with no data"]
+
     def test_true_suffix_with_data_from_update(self) -> None:
         # Data added with update() also has to be in the hash in the file name.
         other = DebugCoverageData(basename="other")
