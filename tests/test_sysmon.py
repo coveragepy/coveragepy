@@ -162,13 +162,14 @@ class UntracedCodeObjectsTest(CoverageTest):
     """Untraced code objects must not be kept alive by the tracer."""
 
     def make_tracer(self, trace: bool) -> SysMonitor:
+        """Make a SysMonitor whose should_trace always answers `trace`."""
         tracer = SysMonitor()
         tracer.data = {}
         tracer.should_trace_cache = {}
         tracer.lock_data = lambda: None
         tracer.unlock_data = lambda: None
 
-        def should_trace(filename, frame):  # type: ignore[no-untyped-def]
+        def should_trace(filename, _frame):  # type: ignore[no-untyped-def]
             disp = disposition_init(FileDisposition, filename)
             disp.trace = trace
             disp.source_filename = filename if trace else None
