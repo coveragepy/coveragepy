@@ -843,8 +843,10 @@ class IncrementalChecker:
         file_info = self.files.setdefault(ftr.rootname, FileInfo())
 
         if this_hash == file_info.hash:
-            # Nothing has changed to require the file to be reported again.
-            return True
+            # Nothing has changed to require the file to be reported again,
+            # unless the page itself is missing, for example because it was
+            # deleted while status.json was kept.
+            return os.path.exists(os.path.join(self.directory, ftr.html_filename))
         else:
             # File has changed, record the latest hash and force regeneration.
             file_info.hash = this_hash
