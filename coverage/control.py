@@ -590,7 +590,20 @@ class Coverage(TConfigurable):
             concurrency=concurrency,
         )
 
-        self._init_data(self._data_suffix_for_start())
+        suffix = self._data_suffix_specified
+        if suffix:
+            if not isinstance(suffix, str):
+                # if data_suffix=True, use .machinename.pid.random
+                suffix = True
+        elif self.config.parallel:
+            if suffix is None:
+                suffix = True
+            elif not isinstance(suffix, str):
+                suffix = bool(suffix)
+        else:
+            suffix = None
+
+        self._init_data(suffix)
 
         assert self._data is not None
         self._collector.use_data(self._data, self.config.context)
@@ -630,22 +643,6 @@ class Coverage(TConfigurable):
                     signal.SIGTERM,
                     self._on_sigterm,
                 )
-
-    def _data_suffix_for_start(self) -> str | bool | None:
-        """Compute the data filename suffix to use for collection."""
-        suffix = self._data_suffix_specified
-        if suffix:
-            if not isinstance(suffix, str):
-                # if data_suffix=True, use .machinename.pid.random
-                suffix = True
-        elif self.config.parallel:
-            if suffix is None:
-                suffix = True
-            elif not isinstance(suffix, str):
-                suffix = bool(suffix)
-        else:
-            suffix = None
-        return suffix
 
     def _init_data(self, suffix: str | bool | None) -> None:
         """Create a data file if we don't have one yet."""
@@ -763,35 +760,28 @@ class Coverage(TConfigurable):
         self._inited_for_start = False
 
     def clear_data(self) -> None:
-        """Clear collected coverage data, without discarding start() setup.
+        """Clear the collected data, but keep the setup of the first :meth:`start`.
 
-        Unlike :meth:`erase`, this does not force the next :meth:`start` to
-        redo the (potentially expensive) initialization performed by the
-        first :meth:`start`. This is useful when repeatedly starting and
-        stopping measurement with the same :class:`Coverage` object, and
-        only a fresh slate of data is needed between cycles, with no change
-        in configuration.
+        This removes the in-memory data collected in this session as well as
+        deleting the data file, as :meth:`erase` does.  Unlike :meth:`erase`,
+        the tracer and collector setup is kept, so measuring again with the
+        same :class:`Coverage` object is faster.
 
-        .. versionadded:: 7.16.3
+        Coverage collection must be stopped before calling this method.
+
+        .. version-added:: 7.19
 
         """
-        self._init()
-        self._post_init()
-        if self._collector is not None:
-            self._collector.reset()
-        self._close_data()
-        self._init_data(self._data_suffix_for_start())
+        if self._started:
+            raise CoverageException("Cannot clear data while coverage is started")
+        if not self._inited_for_start:
+            self.erase()
+            return
+        assert self._collector is not None
         assert self._data is not None
-        if self._collector is not None:
-            self._collector.use_data(self._data, self.config.context)
-
-    def _close_data(self) -> None:
-        """Close our current `CoverageData`, if any, and forget it."""
-        if self._data is not None:
-            self._data.close(force=True)
-            if self._data in self._data_to_close:
-                self._data_to_close.remove(self._data)
-            self._data = None
+        self._collector.reset()
+        self._data.erase()
+        self._collector.use_data(self._data, self.config.context)
 
     def switch_context(self, new_context: str) -> str | None:
         """Switch to a new dynamic context.
