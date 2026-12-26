@@ -304,7 +304,10 @@ class CoverageData:
         self.close(force=True)
         self._file_map = {}
         self._have_used = False
+        self._has_lines = False
+        self._has_arcs = False
         self._current_context_id = None
+        self._query_context_ids = None
 
     def close(self, force: bool = False) -> None:
         """Really close all the database objects."""
@@ -971,6 +974,10 @@ class CoverageData:
             for filename in glob.glob(pattern):
                 self._debug_dataio("Erasing parallel data file", filename)
                 file_be_gone(filename)
+        if self._wrote_hash:
+            m = good_filename_match(self._filename)
+            self._filename = self._filename[: m.start("hash") - len(".H")]
+            self._wrote_hash = False
 
     def read(self) -> None:
         """Start using an existing data file."""
@@ -1050,6 +1057,7 @@ class CoverageData:
             # Looks like we forked! Have to start a new data file.
             self._reset()
             self._choose_filename()
+            self._wrote_hash = False
             self._pid = os.getpid()
         if not self._have_used:
             self.erase()

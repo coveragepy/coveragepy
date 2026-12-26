@@ -363,6 +363,190 @@ class ApiTest(CoverageTest):
         self.assert_doesnt_exist(".coverage")
         assert os.listdir(".") == []
 
+    @pytest.mark.parametrize("data_file", [None, ".coverage"])
+    def test_clear_data(self, data_file: str | None) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2139
+        self.make_code1_code2()
+        cov = coverage.Coverage(data_file=data_file)
+
+        self.start_import_stop(cov, "code1")
+        cov.get_data().set_context("old")
+        self.start_import_stop(cov, "code1")
+        cov.save()
+        cov.get_data().set_query_context("old")
+        assert cov.get_data().measured_files() == {os.path.abspath("code1.py")}
+
+        collector_before = cov._collector
+        core_before = cov._core
+        inorout_before = cov._inorout
+        data_to_close_before = len(cov._data_to_close)
+        assert cov._inited_for_start
+
+        cov.clear_data()
+        assert cov._inited_for_start
+        assert cov.get_data().measured_files() == set()
+        self.assert_doesnt_exist(".coverage")
+
+        self.start_import_stop(cov, "code2")
+        cov.save()
+        assert cov._collector is collector_before
+        assert cov._core is core_before
+        assert cov._inorout is inorout_before
+        assert len(cov._data_to_close) == data_to_close_before
+        assert cov.get_data().measured_files() == {os.path.abspath("code2.py")}
+        assert cov.get_data().lines(os.path.abspath("code2.py")) == [1, 2]
+        assert cov.get_data().measured_contexts() == {""}
+        assert os.path.exists(".coverage") == (data_file is not None)
+
+        cov.clear_data()
+        assert cov.get_data().measured_files() == set()
+        self.assert_doesnt_exist(".coverage")
+        if data_file is None:
+            self.assertFiles(["code1.py", "code2.py"])
+
+    def test_clear_data_branch_on_disk(self) -> None:
+        self.make_file(
+            "branch_mod.py",
+            """\
+            def choose(flag):
+                if flag:
+                    return "yes"
+                else:
+                    return "no"
+            """,
+        )
+        mod = import_local_file("branch_mod")
+        mod_path = os.path.abspath("branch_mod.py")
+
+        cov = coverage.Coverage(branch=True, data_file=".coverage")
+        with cov.collect():
+            assert mod.choose(True) == "yes"
+        cov.save()
+        assert sorted(cov.get_data().lines(mod_path) or []) == [2, 3]
+
+        cov.clear_data()
+        self.assert_doesnt_exist(".coverage")
+
+        with cov.collect():
+            assert mod.choose(False) == "no"
+        cov.save()
+        self.assert_exists(".coverage")
+
+        fresh = coverage.CoverageData(basename=".coverage")
+        fresh.read()
+        assert fresh.has_arcs() is True
+        assert fresh.measured_files() == {mod_path}
+        assert sorted(fresh.lines(mod_path) or []) == [2, 5]
+        arcs = fresh.arcs(mod_path)
+        assert arcs is not None
+        assert (2, 5) in arcs
+        assert (2, 3) not in arcs
+
+        cov.clear_data()
+        self.assert_doesnt_exist(".coverage")
+
+    def test_clear_data_suffix(self) -> None:
+        self.make_code1_code2()
+
+        # Explicit string suffix is preserved and its disk file is deleted.
+        cov = coverage.Coverage(data_suffix="workerA")
+        self.start_import_stop(cov, "code1")
+        cov.save()
+        self.assert_exists(".coverage.workerA")
+        self.assert_doesnt_exist(".coverage")
+
+        cov.clear_data()
+        self.assert_doesnt_exist(".coverage.workerA")
+
+        self.start_import_stop(cov, "code2")
+        cov.save()
+        assert os.path.basename(cov.get_data().data_filename()) == ".coverage.workerA"
+        self.assert_exists(".coverage.workerA")
+        self.assert_doesnt_exist(".coverage")
+        fresh = coverage.CoverageData(basename=".coverage.workerA")
+        fresh.read()
+        assert fresh.measured_files() == {os.path.abspath("code2.py")}
+        cov.clear_data()
+        self.assert_doesnt_exist(".coverage.workerA")
+
+        # Generated suffix (data_suffix=True) preserves its suffix and resets hash state.
+        cov_auto = coverage.Coverage(branch=True, data_suffix=True)
+        self.start_import_stop(cov_auto, "code1")
+        cov_auto.save()
+        file1 = cov_auto.get_data().data_filename()
+        self.assert_exists(file1)
+        self.assert_doesnt_exist(".coverage")
+        prefix = file1.rsplit(".H", 1)[0]
+
+        cov_auto.clear_data()
+        self.assert_doesnt_exist(file1)
+        self.assert_file_count(".coverage.*", 0)
+
+        self.start_import_stop(cov_auto, "code2")
+        cov_auto.save()
+        file2 = cov_auto.get_data().data_filename()
+        assert file2.rsplit(".H", 1)[0] == prefix
+        self.assert_exists(file2)
+        self.assert_doesnt_exist(".coverage")
+        self.assert_file_count(".coverage.*", 1)
+
+        fresh_auto = coverage.CoverageData(basename=file2)
+        fresh_auto.read()
+        assert fresh_auto.has_arcs() is True
+        assert fresh_auto.measured_files() == {os.path.abspath("code2.py")}
+        assert sorted(fresh_auto.lines(os.path.abspath("code2.py")) or []) == [1, 2]
+
+        # Re-running identical data (same hash) after clear_data() still saves cleanly.
+        cov_auto.clear_data()
+        self.assert_doesnt_exist(file2)
+        self.start_import_stop(cov_auto, "code2")
+        cov_auto.save()
+        file3 = cov_auto.get_data().data_filename()
+        assert file3 == file2
+        self.assert_exists(file3)
+        fresh_auto2 = coverage.CoverageData(basename=file3)
+        fresh_auto2.read()
+        assert fresh_auto2.has_arcs() is True
+        assert sorted(fresh_auto2.lines(os.path.abspath("code2.py")) or []) == [1, 2]
+
+    def test_clear_data_before_start_and_while_started(self) -> None:
+        self.make_code1_code2()
+
+        # Pre-start clear_data() erases an existing disk file like erase().
+        cov0 = coverage.Coverage()
+        self.start_import_stop(cov0, "code1")
+        cov0.save()
+        self.assert_exists(".coverage")
+
+        cov = coverage.Coverage()
+        cov.clear_data()
+        self.assert_doesnt_exist(".coverage")
+        assert not cov._inited_for_start
+
+        # Pre-start clear_data() with data_suffix still preserves the suffix on start().
+        cov_s0 = coverage.Coverage(data_suffix="workerA")
+        self.start_import_stop(cov_s0, "code1")
+        cov_s0.save()
+        self.assert_exists(".coverage.workerA")
+
+        cov_s = coverage.Coverage(data_suffix="workerA")
+        cov_s.clear_data()
+        self.assert_doesnt_exist(".coverage.workerA")
+        self.start_import_stop(cov_s, "code2")
+        cov_s.save()
+        assert os.path.basename(cov_s.get_data().data_filename()) == ".coverage.workerA"
+        self.assert_exists(".coverage.workerA")
+        self.assert_doesnt_exist(".coverage")
+
+        # Calling clear_data() while measurement is active raises without breaking stop().
+        with cov.collect():
+            with pytest.raises(
+                CoverageException, match="Cannot clear data while coverage is started"
+            ):
+                cov.clear_data()
+        cov.clear_data()
+        assert cov.get_data().measured_files() == set()
+
     def test_empty_reporting(self) -> None:
         # empty summary reports raise exception, just like the xml report
         cov = coverage.Coverage()

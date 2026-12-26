@@ -759,6 +759,30 @@ class Coverage(TConfigurable):
         self._data = None
         self._inited_for_start = False
 
+    def clear_data(self) -> None:
+        """Clear the collected data, but keep the setup of the first :meth:`start`.
+
+        This removes the in-memory data collected in this session as well as
+        deleting the data file, as :meth:`erase` does.  Unlike :meth:`erase`,
+        the tracer and collector setup is kept, so measuring again with the
+        same :class:`Coverage` object is faster.
+
+        Coverage collection must be stopped before calling this method.
+
+        .. version-added:: 7.19
+
+        """
+        if self._started:
+            raise CoverageException("Cannot clear data while coverage is started")
+        if not self._inited_for_start:
+            self.erase()
+            return
+        assert self._collector is not None
+        assert self._data is not None
+        self._collector.reset()
+        self._data.erase()
+        self._collector.use_data(self._data, self.config.context)
+
     def switch_context(self, new_context: str) -> str | None:
         """Switch to a new dynamic context.
 
