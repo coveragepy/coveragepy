@@ -517,6 +517,12 @@ class ConfigTest(CoverageTest):
         assert not cov.get_option("run:branch")
         assert cov.get_option("run:data_file") == "fooey.dat"
 
+    def test_set_option_patch_subprocess_enables_parallel(self) -> None:
+        cov = coverage.Coverage(config_file=False)
+        cov.set_option("run:patch", ["subprocess"])
+        cov._init()
+        assert cov.config.parallel is True
+
     def test_tweaks_paths_after_constructor(self) -> None:
         self.make_file(
             ".coveragerc",
