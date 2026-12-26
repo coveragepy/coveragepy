@@ -18,6 +18,7 @@ import coverage.tomlconfig
 from coverage import Coverage
 from coverage.config import CoverageConfig, HandyConfigParser
 from coverage.exceptions import ConfigError, CoverageWarning
+from coverage.files import abs_file
 from coverage.tomlconfig import TomlConfigParser
 from coverage.types import FilePathClasses, FilePathType
 from tests.coveragetest import CoverageTest, UsingModulesMixin
@@ -1108,3 +1109,16 @@ class SerializeConfigTest(CoverageTest):
             tmpsrc,
         ]
         assert config2.debug == ["this_thing", "that_thing"]
+
+    def test_file_patterns(self) -> None:
+        anywhere = ["*/a.py", "?/a.py", "a.py", r"\root\a.py"]
+        relative = ["pkg/a.py", r"pkg\b.py"]
+        patterns = anywhere + relative
+        cov = coverage.Coverage(include=patterns, omit=patterns)
+        config2 = CoverageConfig.deserialize(cov.config.serialize())
+        assert config2.run_include == anywhere + [abs_file(p) for p in relative]
+        assert config2.run_omit == config2.run_include
+
+        cov.set_option("run:omit", None)
+        config2 = CoverageConfig.deserialize(cov.config.serialize())
+        assert config2.run_omit == []

@@ -1740,6 +1740,36 @@ class ProcessStartupTest(CoverageTest):
             data.read()
             assert line_counts(data) == {"main.py": 5, "sub.py": 2, "other.py": 1}
 
+    @pytest.mark.parametrize(
+        "setting", ['omit = ["./skipped.py"]', 'include = ["./main.py", "./sub.py"]']
+    )
+    def test_subprocess_dir_with_omit_include(self, setting: str) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/1093
+        self.make_file(
+            "main.py",
+            """\
+            import os, subprocess, sys
+            subprocess.run([sys.executable, os.path.abspath("sub.py")], cwd="d")
+            """,
+        )
+        self.make_file("sub.py", "import skipped")
+        self.make_file("skipped.py", "print('Skipped', flush=True)")
+        self.make_file("d/README", "A sub-directory")
+        self.make_file(
+            "pyproject.toml",
+            f"""\
+            [tool.coverage.run]
+            patch = ["subprocess"]
+            {setting}
+            """,
+        )
+        out = self.run_command("coverage run main.py")
+        assert out == "Skipped\n"
+        self.run_command("coverage combine")
+        data = coverage.CoverageData()
+        data.read()
+        assert line_counts(data) == {"main.py": 2, "sub.py": 1}
+
 
 @pytest.mark.skipif(env.WINDOWS, reason="patch=execv isn't supported on Windows")
 class ExecvTest(CoverageTest):
