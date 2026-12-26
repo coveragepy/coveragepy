@@ -371,11 +371,13 @@ class PyTracer(Tracer):
         suppress_warning = (env.PYPY and self.in_atexit and tf is None) or env.METACOV
         if self.warn and not suppress_warning:
             if tf != self._cached_bound_method_trace:  # pylint: disable=comparison-with-callable
-                self.warn(
+                msg = (
                     "Trace function changed, data is likely wrong: "
-                    + f"{tf!r} != {self._cached_bound_method_trace!r}",
-                    slug="trace-changed",
+                    f"{tf!r} != {self._cached_bound_method_trace!r}"
                 )
+                if tf is None:
+                    msg += ". Python can unset the trace function after a RecursionError."
+                self.warn(msg, slug="trace-changed")
 
     def activity(self) -> bool:
         """Has there been any activity?"""
