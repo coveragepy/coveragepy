@@ -28,6 +28,65 @@ See ``news/*.rst`` files for upcoming changelog fragments.
 
 .. scriv-insert-here
 
+.. _changelog-7.18.1:
+
+Version 7.18.1 — 2026-12-26
+---------------------------
+
+- Fix: with only empty files to report, the HTML, JSON, LCOV, and XML reports
+  showed 100% but ``--fail-under`` treated the total as 0% and failed. The text
+  report was fixed for this in `issue 1470`_. Now the others are too.
+
+- Fix: with the sysmon core and branch measurement on Python 3.14 and later,
+  the line after a failed ``assert`` could be reported as executed even though
+  it never ran. The same happened after a ``raise`` on the same line as its
+  ``if``, and after a ``raise`` with a condition in its expression. Those lines
+  are now correctly reported as missing (`pull 2426`_).
+
+- Fixes for the HTML report:
+
+  - The HTML report dropped lines with only a backslash continuation, so the
+    lines after them were shown with the wrong line numbers and coverage marks.
+
+  - The HTML report showed the braces of ``\N{...}`` escapes in f-strings
+    doubled.  In t-strings, doubled braces were shown as a brace and a space,
+    and a backslash continuation added an extra line, misaligning the rest of
+    the file.
+
+- Fixes to annotated source files:
+
+  - Annotated source files now honor the report context filter, so lines
+    executed only in excluded contexts are marked missing.
+
+  - Annotated source files now mark excluded ``else:`` lines with ``-``
+    instead of ``>`` or ``!``.
+
+- Fix: generating a report now restores the previous data query context, so a
+  report's context filter no longer affects subsequent analysis through the
+  API.
+
+- Fix: with the sysmon core, a Python signal handler in measured code could
+  deadlock the process if the signal arrived while coverage.py was starting or
+  stopping measurement. This is now fixed, closing `issue 2437`_.
+
+- Fix: the help for a single command, like ``python -m coverage report
+  --help``, showed ``__main__.py`` as the program name instead of
+  ``coverage``. This is now fixed.
+
+- Performance: with branch coverage, the sysmon core now uses about a tenth of
+  the memory it used to map each measured code object's byte code offsets to
+  line numbers. In a large test suite that map held hundreds of megabytes per
+  process. Closes `issue 2463`_.
+
+- Removed mentions of Tidelift, since the service is shutting down.
+
+- Added a trans rights banner to the README.
+
+.. _pull 2426: https://github.com/coveragepy/coveragepy/pull/2426
+.. _issue 2437: https://github.com/coveragepy/coveragepy/issues/2437
+.. _issue 2463: https://github.com/coveragepy/coveragepy/issues/2463
+
+
 .. _changelog-7.18.0:
 
 Version 7.18.0 — 2026-11-29
