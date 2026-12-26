@@ -96,11 +96,21 @@ class Analysis:
         self.missing = self.statements - self.executed
 
         if self.has_arcs:
+            effective_exit_counts = dict(self.exit_counts)
+            for l1, l2 in self.arcs_executed_set:
+                if (
+                    (l1, l2) in self.arc_possibilities_set
+                    and l2 in self.excluded
+                    and l1 in effective_exit_counts
+                ):
+                    effective_exit_counts[l1] += 1
+            self._effective_exit_counts = effective_exit_counts
             n_branches = self._total_branches()
             mba = self.missing_branch_arcs()
             n_partial_branches = sum(len(v) for k, v in mba.items() if k not in self.missing)
             n_missing_branches = sum(len(v) for k, v in mba.items())
         else:
+            self._effective_exit_counts = {}
             n_branches = n_partial_branches = n_missing_branches = 0
 
         self.numbers = Numbers(
@@ -142,11 +152,11 @@ class Analysis:
 
     def _branch_lines(self) -> list[TLineNo]:
         """Returns a list of line numbers that have more than one exit."""
-        return [l1 for l1, count in self.exit_counts.items() if count > 1]
+        return [l1 for l1, count in self._effective_exit_counts.items() if count > 1]
 
     def _total_branches(self) -> int:
         """How many total branches are there?"""
-        return sum(count for count in self.exit_counts.values() if count > 1)
+        return sum(count for count in self._effective_exit_counts.values() if count > 1)
 
     def missing_branch_arcs(self) -> dict[TLineNo, list[TLineNo]]:
         """Return arcs that weren't executed from branch lines.
@@ -192,7 +202,7 @@ class Analysis:
         missing_arcs = self.missing_branch_arcs()
         stats = {}
         for lnum in self._branch_lines():
-            exits = self.exit_counts[lnum]
+            exits = self._effective_exit_counts[lnum]
             missing = len(missing_arcs[lnum])
             stats[lnum] = (exits, exits - missing)
         return stats
