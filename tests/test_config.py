@@ -76,6 +76,13 @@ class ConfigTest(CoverageTest):
         cov = coverage.Coverage()
         assert cov.config.timid
 
+    @pytest.mark.parametrize("filename", ["setup.cfg", "pyproject.toml"])
+    def test_config_file_not_utf8(self, filename: str) -> None:
+        self.make_file(filename, bytes="[metadata]\nauthor = José\n".encode("latin-1"))
+        msg = rf"Couldn't read config file {filename}: 'utf-8' codec can't decode"
+        with pytest.raises(ConfigError, match=msg):
+            coverage.Coverage()
+
     @pytest.mark.parametrize("file_class", FilePathClasses)
     def test_named_config_file(self, file_class: FilePathType) -> None:
         # You can name the config file what you like.
