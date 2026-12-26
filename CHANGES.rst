@@ -82,7 +82,7 @@ Version 7.18.0 — 2026-11-29
 
 .. _issue 867: https://github.com/coveragepy/coveragepy/issues/867
 .. _issue 920: https://github.com/coveragepy/coveragepy/issues/920
-.. _issue 1291: https://github.com/nedbat/coveragepy/issues/1291
+.. _issue 1291: https://github.com/coveragepy/coveragepy/issues/1291
 .. _issue 2372: https://github.com/coveragepy/coveragepy/issues/2372
 .. _issue 2385: https://github.com/coveragepy/coveragepy/issues/2385
 .. _issue 2394: https://github.com/coveragepy/coveragepy/issues/2394
