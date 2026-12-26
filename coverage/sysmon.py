@@ -386,16 +386,22 @@ class SysMonitor(Tracer):
                 file_data = None
                 b2l = None
 
-            code_info = CodeInfo(
-                tracing=tracing_code,
-                file_data=file_data,
-                byte_to_line=b2l,
-                branch_resolver=None,
-            )
-            self.code_infos[id(code)] = code_info
-            self.code_objects.append(code)
-
             if tracing_code:
+                # Only traced code objects are remembered, and kept alive so
+                # their id() stays a stable identity.  An untraced code
+                # object needs no record: should_trace_cache already caches
+                # the decision for its filename, and remembering it would
+                # keep every code object that ever started alive for the
+                # life of the process, including ones compiled at runtime
+                # and discarded.
+                code_info = CodeInfo(
+                    tracing=tracing_code,
+                    file_data=file_data,
+                    byte_to_line=b2l,
+                    branch_resolver=None,
+                )
+                self.code_infos[id(code)] = code_info
+                self.code_objects.append(code)
                 if self.stats is not None:
                     self.stats["start_tracing"] += 1
                 with self.lock:

@@ -5,11 +5,14 @@
 
 from __future__ import annotations
 
+import gc
+import weakref
 from unittest import mock
 
 import pytest
 
 from coverage import env
+from coverage.disposition import FileDisposition, disposition_init
 from coverage.sysmon import SysMonitor, compute_multiline_map
 from tests.coveragetest import CoverageTest
 
@@ -152,3 +155,47 @@ class SignalHandlerTest(CoverageTest):
         )
         out = self.run_command(f"python prog.py {raise_in}")
         assert out == "[2, 5]\n"
+
+
+@pytest.mark.skipif(not env.PYBEHAVIOR.pep669, reason="SysMonitor needs sys.monitoring")
+class UntracedCodeObjectsTest(CoverageTest):
+    """Untraced code objects must not be kept alive by the tracer."""
+
+    def make_tracer(self, trace: bool) -> SysMonitor:
+        """Make a SysMonitor whose should_trace always answers `trace`."""
+        tracer = SysMonitor()
+        tracer.data = {}
+        tracer.should_trace_cache = {}
+        tracer.lock_data = lambda: None
+        tracer.unlock_data = lambda: None
+
+        def should_trace(filename, _frame):  # type: ignore[no-untyped-def]
+            disp = disposition_init(FileDisposition, filename)
+            disp.trace = trace
+            disp.source_filename = filename if trace else None
+            return disp
+
+        tracer.should_trace = should_trace
+        return tracer
+
+    def test_untraced_code_object_is_not_kept_alive(self) -> None:
+        tracer = self.make_tracer(trace=False)
+        code = compile("x = 1", "untraced_mod.py", "exec")
+        ref = weakref.ref(code)
+        tracer.sysmon_py_start(code, 0)
+        assert tracer.code_objects == []
+        assert tracer.code_infos == {}
+        del code
+        gc.collect()
+        assert ref() is None
+
+    def test_traced_code_object_is_kept_alive(self) -> None:
+        # Traced code objects stay alive so id() remains a stable identity.
+        tracer = self.make_tracer(trace=True)
+        code = compile("x = 1", "traced_mod.py", "exec")
+        ref = weakref.ref(code)
+        tracer.sysmon_py_start(code, 0)
+        assert tracer.code_objects == [code]
+        del code
+        gc.collect()
+        assert ref() is not None
