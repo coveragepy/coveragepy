@@ -9,6 +9,7 @@ on:
       - main
       - nedbat/*
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 defaults:
@@ -17,6 +18,7 @@ defaults:
 
 env:
   PIP_DISABLE_PIP_VERSION_CHECK: 1
+  BRANCH_TYPE: "${{ github.ref == 'refs/heads/main' && 'main' || 'not main' }}"
   COVERAGE_IGOR_VERBOSE: 2
   FORCE_COLOR: 1    # Get colored pytest output
   HYPOTHESIS_PROFILE: ci
@@ -84,7 +86,9 @@ jobs:
     env:
       MATRIX_ID: "${{ matrix.python-version }}.${{ matrix.os }}"
       TOX_GH_MAJOR_MINOR: "${{ matrix.python-version }}"
-      COVERAGE_COVERAGE: "${{ matrix.skip-coverage && 'no' || 'yes' }}"
+      # Mac PyPy is the slowest to measure, and adds nothing to the coverage
+      # data, so only run its tests.
+      COVERAGE_COVERAGE: "${{ matrix.os == 'macos' && matrix.python-version == 'pypy-3.11' && 'no' || 'yes' }}"
       COVERAGE_CONTEXT: "${{ matrix.python-version }}.${{ matrix.os }}"
 
     strategy:
@@ -112,15 +116,13 @@ jobs:
           - "3.16t"
           - "pypy-3.11"
 
-        include:
-          # Mac PyPy is the slowest to measure, and adds nothing to the
-          # coverage data, so only run its tests.
-          - os: macos
-            python-version: "pypy-3.11"
-            skip-coverage: true
+        exclude:
+          # GitHub mac runners are very hard to schedule, so only use them on
+          # main, where they won't hold up pull requests.
+          - os: ${{ github.ref != 'refs/heads/main' && 'macos' || 'none' }}
 
         #
-        # If we need to exclude any combinations, do it like this:
+        # If we need to exclude other combinations, do it like this:
         #  exclude:
         #    # Windows pypy 3.9 and 3.10 get stuck with PyPy 7.3.15.
         #    - os: windows
@@ -184,7 +186,7 @@ jobs:
           python -m tox -- -rfsEX --lf -vvvvv && exit 1
 
       - name: "Combine data"
-        if: ${{ !matrix.skip-coverage }}
+        if: ${{ env.COVERAGE_COVERAGE == 'yes' }}
         env:
           COVERAGE_RCFILE: "tools/metacov.ini"
         run: |
@@ -192,7 +194,7 @@ jobs:
           mv .metacov ".metacov.$MATRIX_ID"
 
       - name: "Upload coverage data"
-        if: ${{ !matrix.skip-coverage }}
+        if: ${{ env.COVERAGE_COVERAGE == 'yes' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: metacov-${{ env.MATRIX_ID }}
@@ -328,6 +330,7 @@ jobs:
           COVERAGE_CONTEXT: "yes"
         run: |
           set -xe
+          COVERAGE_RCFILE=tools/metacov.ini coverage debug config
           python tools/igor.py combine_html
 
       - name: "Upload HTML report"

@@ -136,6 +136,28 @@ class PhysTokensTest(CoverageTest):
             [("str", '     ccc"'), ("op", "]")],
         ]
 
+    def test_backslash_only_lines(self) -> None:
+        # A line with only a backslash continuation has no tokens, but it's
+        # still a line of the source.
+        source = textwrap.dedent("""\
+            a = (b,  # c
+                \\
+            )
+            x = 1 + \\
+                \\
+                2
+            \\
+            y = 3
+            if a:
+                \\
+                z = 4
+            """)
+        self.check_tokenization(source)
+        tokens = list(source_token_lines(source))
+        assert tokens[1] == [("ws", "    "), ("xx", "\\")]
+        assert tokens[6] == [("xx", "\\")]
+        assert tokens[7] == [("nam", "y"), ("ws", " "), ("op", "="), ("ws", " "), ("num", "3")]
+
     @pytest.mark.parametrize(
         "fname",
         [
@@ -178,6 +200,31 @@ class PhysTokensTest(CoverageTest):
             ]
         else:
             assert tokens == [[("str", "f'Look: {x} {{x}}!'")]]
+
+    def test_fstring_named_unicode_escapes(self) -> None:
+        # The braces of \N{...} escapes aren't doubled, unlike literal braces.
+        self.check_tokenization(
+            textwrap.dedent("""\
+                f'\\N{BULLET} {x} {{x}}'
+                f'{x}\\N{BULLET}}}{{ \\N{BULLET}x}}'
+                f'\\\\N{{x}} \\\\\\N{BULLET}}}'
+                rf'\\N{{x}} {x}'
+                f'''{{
+                \\N{BULLET}}}
+                '''
+                """)
+        )
+
+    def test_tstrings(self) -> None:
+        self.check_tokenization(
+            textwrap.dedent("""\
+                t'Look: {x} {{x}}! \\N{BULLET}'
+                t'continued \\
+                line {x}'
+                t'''{{
+                }}'''
+                """)
+        )
 
 
 class SoftKeywordTest(CoverageTest):

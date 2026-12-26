@@ -73,3 +73,82 @@ class MultilineMapCacheTest(CoverageTest):
         self.make_file("multi.py", "x = 1\ny = (2 +\n    3)\n")
         assert tracer.get_multiline_map("multi.py") == MULTI_MAP  # cached
         assert SysMonitor().get_multiline_map("multi.py") == {2: 2, 3: 2}
+
+
+@pytest.mark.skipif(not env.PYBEHAVIOR.pep669, reason="SysMonitor needs sys.monitoring")
+class SignalHandlerTest(CoverageTest):
+    """Tests of signal handlers that run while SysMonitor is starting or stopping."""
+
+    @pytest.mark.parametrize(
+        "raise_in",
+        [
+            "set_events",  # looked up in stop()
+            "set_local_events",  # looked up in start(), when restarting
+        ],
+    )
+    def test_signal_handler_in_measured_code(self, raise_in: str) -> None:
+        # A Python signal handler runs between bytecodes, so it can run while
+        # start() or stop() holds the SysMonitor lock.  If the handler is
+        # measured code the SysMonitor hasn't seen yet, entering it calls
+        # sysmon_py_start, which takes the lock again on the same thread.
+        # To get the handler to run at just that moment every time, the signal
+        # is raised when SysMonitor looks up `raise_in` in sys.monitoring.
+        self.make_file(
+            "handler_mod.py",
+            """\
+            def warmup():
+                return 1
+
+            def handler(signum, frame):
+                return 2
+            """,
+        )
+        self.make_file(
+            "prog.py",
+            """\
+            import faulthandler
+            import signal
+            import sys
+
+            import coverage
+            import coverage.sysmon
+            import handler_mod
+
+            class RaisingMonitoring:
+                # sys.monitoring, but looking up one function raises SIGTERM first.
+                def __init__(self, raise_in):
+                    self.raise_in = raise_in
+
+                def __getattr__(self, name):
+                    if name == self.raise_in:
+                        self.raise_in = None
+                        signal.raise_signal(signal.SIGTERM)
+                    return getattr(sys.monitoring, name)
+
+            # A deadlock should fail the test, not hang it.
+            faulthandler.dump_traceback_later(10, exit=True)
+            signal.signal(signal.SIGTERM, handler_mod.handler)
+
+            # This file isn't measured, so only the handler re-enters SysMonitor.
+            # The core is set here, not with COVERAGE_CORE, so that the test
+            # suite's own coverage of this process keeps its usual core.
+            cov = coverage.Coverage(include=["handler_mod.py"])
+            cov.set_option("run:core", "sysmon")
+            cov.start()
+            handler_mod.warmup()
+            coverage.sysmon.sys_monitoring = RaisingMonitoring(sys.argv[1])
+            # A nested Coverage stops the outer SysMonitor when it starts, and
+            # starts it again when it stops.
+            inner = coverage.Coverage(data_file=None, include=["no_such_file.py"])
+            inner.set_option("run:core", "sysmon")
+            inner.start()
+            inner.stop()
+            cov.stop()
+
+            data = cov.get_data()
+            [handler_file] = data.measured_files()
+            print(sorted(data.lines(handler_file)))
+            """,
+        )
+        out = self.run_command(f"python prog.py {raise_in}")
+        assert out == "[2, 5]\n"

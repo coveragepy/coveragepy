@@ -514,10 +514,8 @@ class CmdOptionParser(CoverageOptionParser):
 
     def get_prog_name(self) -> str:
         """Override of an undocumented function in optparse.OptionParser."""
-        program_name = super().get_prog_name()
-
         # Include the sub-command for this parser as part of the command.
-        return f"{program_name} {self.cmd}"
+        return f"{program_name()} {self.cmd}"
 
 
 # In lists of Opts, keep them alphabetized by the option names as they appear
@@ -731,6 +729,24 @@ COMMANDS = {
 }
 
 
+def program_name() -> str:
+    """The name the user ran coverage as, for help and usage messages."""
+    program_path = sys.argv[0]
+    if program_path.endswith(os.path.sep + "__main__.py"):
+        # The path is the main module of a package; get that path instead.
+        program_path = os.path.dirname(program_path)
+    name = os.path.basename(program_path)
+    if env.WINDOWS:
+        # entry_points={"console_scripts":...} on Windows makes files
+        # called coverage.exe, coverage3.exe, and coverage-3.5.exe. These
+        # invoke coverage-script.py, coverage3-script.py, and
+        # coverage-3.5-script.py.  argv[0] is the .py file, but we want to
+        # get back to the original form.
+        auto_suffix = "-script.py"
+        name = name.removesuffix(auto_suffix)
+    return name
+
+
 def show_help(
     error: str | None = None,
     topic: str | None = None,
@@ -739,23 +755,10 @@ def show_help(
     """Display an error message, or the named topic."""
     assert error or topic or parser
 
-    program_path = sys.argv[0]
-    if program_path.endswith(os.path.sep + "__main__.py"):
-        # The path is the main module of a package; get that path instead.
-        program_path = os.path.dirname(program_path)
-    program_name = os.path.basename(program_path)
-    if env.WINDOWS:
-        # entry_points={"console_scripts":...} on Windows makes files
-        # called coverage.exe, coverage3.exe, and coverage-3.5.exe. These
-        # invoke coverage-script.py, coverage3-script.py, and
-        # coverage-3.5-script.py.  argv[0] is the .py file, but we want to
-        # get back to the original form.
-        auto_suffix = "-script.py"
-        program_name = program_name.removesuffix(auto_suffix)
-
+    prog = program_name()
     help_params = dict(coverage.__dict__)
     help_params["__url__"] = __url__
-    help_params["program_name"] = program_name
+    help_params["program_name"] = prog
     if CTRACER_FILE:
         help_params["extension_modifier"] = "with C extension"
     else:
@@ -763,7 +766,7 @@ def show_help(
 
     if error:
         print(error, file=sys.stderr)
-        print(f"Use '{program_name} help' for help.", file=sys.stderr)
+        print(f"Use '{prog} help' for help.", file=sys.stderr)
     elif parser:
         print(parser.format_help().strip())
         print()

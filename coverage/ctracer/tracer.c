@@ -347,6 +347,13 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
     }
     self->pcur_entry = &self->pdata_stack->stack[self->pdata_stack->depth];
 
+    /* The slot still holds the last frame at this depth. Reset it now, so that
+     * if anything below fails, this frame's later events record nothing.
+     */
+    Py_CLEAR(self->pcur_entry->file_data);
+    self->pcur_entry->file_tracer = Py_None;
+    self->pcur_entry->started_context = FALSE;
+
     /* See if this frame begins a new context. */
     if (self->should_start_context != Py_None && self->context == Py_None) {
         PyObject * context;
@@ -371,11 +378,7 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         }
         else {
             Py_DECREF(context);
-            self->pcur_entry->started_context = FALSE;
         }
-    }
-    else {
-        self->pcur_entry->started_context = FALSE;
     }
 
     /* Check if we should trace this line. */
@@ -408,6 +411,7 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         pdisp = (CFileDisposition *) disposition;
         disp_trace = pdisp->trace;
         if (disp_trace == NULL) {
+            PyErr_SetString(PyExc_RuntimeError, "CFileDisposition.trace is not set");
             goto error;
         }
     }
@@ -416,10 +420,16 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         /* If tracename is a string, then we're supposed to trace. */
         tracename = pdisp->source_filename;
         if (tracename == NULL) {
+            PyErr_SetString(
+                PyExc_RuntimeError, "CFileDisposition.source_filename is not set"
+            );
             goto error;
         }
         file_tracer = pdisp->file_tracer;
         if (file_tracer == NULL) {
+            PyErr_SetString(
+                PyExc_RuntimeError, "CFileDisposition.file_tracer is not set"
+            );
             goto error;
         }
         if (file_tracer != Py_None) {
@@ -434,6 +444,9 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         }
         has_dynamic_filename = pdisp->has_dynamic_filename;
         if (has_dynamic_filename == NULL) {
+            PyErr_SetString(
+                PyExc_RuntimeError, "CFileDisposition.has_dynamic_filename is not set"
+            );
             goto error;
         }
         if (has_dynamic_filename == Py_True) {
@@ -551,16 +564,12 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
             goto error;
         }
 
-        Py_XDECREF(self->pcur_entry->file_data);
         self->pcur_entry->file_data = file_data;
         self->pcur_entry->file_tracer = file_tracer;
 
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "traced");
     }
     else {
-        Py_XDECREF(self->pcur_entry->file_data);
-        self->pcur_entry->file_data = NULL;
-        self->pcur_entry->file_tracer = Py_None;
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "skipped");
     }
 
@@ -583,6 +592,9 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
      * determines what kind of resume it is.
      */
     pCode = MyCode_GetCode(MyFrame_BorrowCode(frame));
+    if (pCode == NULL) {
+        goto error;
+    }
     real_call = (PyBytes_AS_STRING(pCode)[MyFrame_GetLasti(frame) + 1] == 0);
 #else
     // f_lasti is -1 for a true call, and a real byte offset for a generator re-entry.
@@ -755,6 +767,9 @@ CTracer_handle_return(CTracer *self, PyFrameObject *frame)
         if (self->tracing_arcs && self->pcur_entry->file_data) {
             BOOL real_return = FALSE;
             pCode = MyCode_GetCode(MyFrame_BorrowCode(frame));
+            if (pCode == NULL) {
+                goto error;
+            }
             int lasti = MyFrame_GetLasti(frame);
             Py_ssize_t code_size = PyBytes_GET_SIZE(pCode);
             unsigned char * code_bytes = (unsigned char *)PyBytes_AS_STRING(pCode);

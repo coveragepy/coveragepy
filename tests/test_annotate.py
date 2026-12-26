@@ -48,6 +48,67 @@ class AnnotationGoldTest(CoverageTest):
             """,
         )
 
+    def test_report_context_filter(self) -> None:
+        self.make_file("example.py", "a = 1\nb = 2\n")
+        cov = coverage.Coverage()
+        data = cov.get_data()
+        filename = os.path.abspath("example.py")
+        data.set_context("first")
+        data.add_lines({filename: [1]})
+        data.set_context("second")
+        data.add_lines({filename: [2]})
+
+        cov.annotate(contexts=["^first$"])
+        with open("example.py,cover", encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        assert lines == ["> a = 1", "! b = 2"]
+
+    def test_excluded_else(self) -> None:
+        self.make_file(
+            "excluded_else.py",
+            """\
+            def f(x):
+                if x:
+                    return 1
+                else:  # pragma: no cover
+                    return 2
+
+            def g(x):  # pragma: no cover
+                if x:
+                    return 1
+                else:
+                    return 2
+
+            def h():
+                return 3
+
+            f(1)
+            """,
+        )
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "excluded_else")
+        cov.annotate()
+        with open("excluded_else.py,cover", encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        assert lines == [
+            "> def f(x):",
+            ">     if x:",
+            ">         return 1",
+            "-     else:  # pragma: no cover",
+            "-         return 2",
+            "  ",
+            "- def g(x):  # pragma: no cover",
+            "-     if x:",
+            "-         return 1",
+            "-     else:",
+            "-         return 2",
+            "  ",
+            "> def h():",
+            "!     return 3",
+            "  ",
+            "> f(1)",
+        ]
+
     def test_multi(self) -> None:
         self.make_multi()
         cov = coverage.Coverage()

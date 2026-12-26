@@ -646,7 +646,7 @@ equivalent when combining data from different machines:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.paths]
         [paths]
         source = [
             "src/",
@@ -663,7 +663,7 @@ equivalent when combining data from different machines:
             /jenkins/build/*/src
             c:\myproj\src
 
-.. [[[end]]] (sum: Aq4877/XV0)
+.. [[[end]]] (sum: 6/trxDtVUr)
 
 
 The names of the entries ("source" in this example) are ignored, you may choose

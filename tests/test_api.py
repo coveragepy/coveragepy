@@ -1329,6 +1329,37 @@ class XmlIncludeOmitTest(IncludeOmitTestsMixin, CoverageTest):
 class AnalysisTest(CoverageTest):
     """Test the numerical analysis of results."""
 
+    @pytest.mark.parametrize(
+        "previous_context, expected_missing",
+        [(None, []), ("two", [1]), ("absent", [1, 2])],
+    )
+    @pytest.mark.parametrize("report_fails", [False, True])
+    def test_analysis_after_context_report(
+        self,
+        previous_context: str | None,
+        expected_missing: list[int],
+        report_fails: bool,
+    ) -> None:
+        self.make_file("target.py", "a = 1\nb = 2\n")
+        filename = abs_file("target.py")
+        cov = coverage.Coverage(data_file=None)
+        data = cov.get_data()
+        data.set_context("one")
+        data.add_lines({filename: {1}})
+        data.set_context("two")
+        data.add_lines({filename: {2}})
+        if previous_context is not None:
+            data.set_query_context(previous_context)
+
+        assert cov.analysis2(filename)[3] == expected_missing
+        if report_fails:
+            with pytest.raises(NoSource, match="No source for code"):
+                cov.report(morfs=["absent.py"], contexts=["^one$"])
+        else:
+            assert cov.report(contexts=["^one$"]) == 50.0
+
+        assert cov.analysis2(filename)[3] == expected_missing
+
     def test_many_missing_branches(self) -> None:
         cov = coverage.Coverage(branch=True)
 
@@ -1895,3 +1926,45 @@ class CombiningTest(CoverageTest):
         data = coverage.CoverageData()
         data.read()
         assert {os_sep("sub/myprog.py")} == data.measured_files()
+
+
+class EnsureDirErrorTest(CoverageTest):
+    """Tests of the errors when an output directory can't be created."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # A file where a directory is needed.
+        self.make_file("blocker", "")
+
+    def blocked_msg(self, purpose: str) -> str:
+        """The start of the error message for a blocked directory."""
+        return re.escape(f"Couldn't create directory {os.path.abspath('blocker')!r} for {purpose}")
+
+    def measured_cov(self) -> Coverage:
+        """Make a Coverage object with some data to report."""
+        self.make_file("prog.py", "a = 1\n")
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "prog")
+        return cov
+
+    def test_data_file(self) -> None:
+        cov = coverage.Coverage(data_file="blocker/.coverage")
+        data_file = os.path.abspath("blocker/.coverage")
+        with pytest.raises(CoverageException, match=self.blocked_msg(f"data file {data_file!r}")):
+            cov.load()
+
+    def test_xml_report(self) -> None:
+        cov = self.measured_cov()
+        out_file = os.path.abspath("blocker/out.xml")
+        with pytest.raises(CoverageException, match=self.blocked_msg(f"XML report {out_file!r}")):
+            cov.xml_report(outfile="blocker/out.xml")
+
+    def test_html_report(self) -> None:
+        cov = self.measured_cov()
+        with pytest.raises(CoverageException, match=self.blocked_msg("HTML report:")):
+            cov.html_report(directory="blocker")
+
+    def test_annotate(self) -> None:
+        cov = self.measured_cov()
+        with pytest.raises(CoverageException, match=self.blocked_msg("annotated files:")):
+            cov.annotate(directory="blocker")

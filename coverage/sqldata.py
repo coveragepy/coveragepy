@@ -32,6 +32,7 @@ from coverage.debug import NoDebugging, auto_repr, file_summary
 from coverage.exceptions import ConfigError, CoverageException, DataError
 from coverage.misc import Hasher, file_be_gone, isolate_module
 from coverage.numbits import (
+    NumbitsUnionAgg,
     numbits_to_nums,
     numbits_union,
     nums_to_numbits,
@@ -1097,6 +1098,15 @@ class CoverageData:
                 return row[0] or ""
             return ""  # File was measured, but no tracer associated.
 
+    @contextlib.contextmanager
+    def _preserve_query_context(self) -> Iterator[None]:
+        """Restore the current query context when the block exits."""
+        query_context_ids = self._query_context_ids
+        try:
+            yield
+        finally:
+            self._query_context_ids = query_context_ids
+
     def set_query_context(self, context: str) -> None:
         """Set a context for subsequent querying.
 
@@ -1167,12 +1177,11 @@ class CoverageData:
                     ids_array = ", ".join("?" * len(self._query_context_ids))
                     query += " AND context_id IN (" + ids_array + ")"
                     data += self._query_context_ids
+                combined = NumbitsUnionAgg()
                 with con.execute(query, data) as cur:
-                    bitmaps = list(cur)
-                nums = set()
-                for row in bitmaps:
-                    nums.update(numbits_to_nums(row[0]))
-                return list(nums)
+                    for (bitmap,) in cur:
+                        combined.step(bitmap)
+                return numbits_to_nums(combined.finalize())
 
     def arcs(self, filename: str) -> list[TArc] | None:
         """Get the list of arcs executed for a file.
