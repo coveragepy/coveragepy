@@ -1,0 +1,12 @@
+<svg viewBox="0 0 800 65" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title">
+  <title id="title">Russia invaded Ukraine. Help Ukraine now.</title>
+  <defs>
+    <clipPath id="round-corners"><rect width="800" height="65" rx="3"/></clipPath>
+  </defs>
+  <g clip-path="url(#round-corners)">
+    <rect width="800" height="65" fill="#0056b3"/>
+    <rect y="40" width="800" height="25" fill="#ffd700"/>
+  </g>
+  <text x="400" y="29" text-anchor="middle" fill="#ffffff"
+    font-family="Helvetica, Arial, sans-serif" font-size="26">Russia invaded Ukraine. Help Ukraine now.</text>
+</svg>

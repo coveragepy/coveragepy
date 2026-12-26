@@ -7,7 +7,11 @@ Coverage.py
 
 Code coverage measurement for Python.
 
-.. image:: https://raw.githubusercontent.com/vshymanskyy/StandWithUkraine/main/banner2-direct.svg
+.. image:: https://raw.githubusercontent.com/coveragepy/coveragepy/main/doc/media/trans-rights.svg
+    :target: https://transequality.org
+    :alt: Trans rights are human rights
+
+.. image:: https://raw.githubusercontent.com/coveragepy/coveragepy/main/doc/media/stand-with-ukraine.svg
     :target: https://vshymanskyy.github.io/StandWithUkraine
     :alt: Stand with Ukraine
 

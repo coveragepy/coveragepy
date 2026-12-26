@@ -35,7 +35,7 @@ recursive-include .github *
 recursive-include coverage *.pyi
 recursive-include coverage/ctracer *.c *.h
 
-recursive-include doc *.py *.in *.rst *.txt *.png
+recursive-include doc *.py *.in *.rst *.txt *.png *.svg
 recursive-include doc/_static *
 prune doc/_build
 prune doc/_extra
