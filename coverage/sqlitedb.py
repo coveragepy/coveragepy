@@ -12,7 +12,7 @@ import os
 import pathlib
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Never, cast
 
 from coverage.debug import auto_repr, clipped_repr, exc_one_line
@@ -78,11 +78,14 @@ class SqliteDb:
         *,
         no_disk: bool = False,
         read_only: bool = False,
+        on_reconnect: Callable[[SqliteDb], None] | None = None,
     ) -> None:
         self.debug = debug
         self.filename = filename
         self.no_disk = no_disk
         self.read_only = read_only
+        self.on_reconnect = on_reconnect
+        self.connected_before = False
         self.journal_checked = False
         self.nest = 0
         self.con: sqlite3.Connection | None = None
@@ -147,6 +150,10 @@ class SqliteDb:
         # (https://github.com/coveragepy/coveragepy/issues/1646), so use fail_ok=True
         # to keep things going.
         self.execute_void("pragma synchronous=off", fail_ok=True)
+
+        if self.connected_before and self.on_reconnect is not None:
+            self.on_reconnect(self)
+        self.connected_before = True
 
     def close(self, force: bool = False) -> None:
         """If needed, close the connection."""
