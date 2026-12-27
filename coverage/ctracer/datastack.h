@@ -15,10 +15,13 @@ typedef struct DataStackEntry {
     /* The current file_data set. Owned. */
     PyObject * file_data;
 
-    /* The disposition object for this frame. A borrowed instance of CFileDisposition. */
+    /* The disposition object for this frame: a CFileDisposition, or None.
+     * Owned, not borrowed from should_trace_cache: another thread can replace
+     * the disposition there while this frame is still running.
+     */
     PyObject * disposition;
 
-    /* The FileTracer handling this frame, or None if it's Python.  Borrowed. */
+    /* The FileTracer handling this frame, or None if it's Python.  Owned. */
     PyObject * file_tracer;
 
     /* The line number of the last line recorded, for tracing arcs.

@@ -48,11 +48,7 @@ if testenv.USE_HYPOTHESIS:
 @pytest.fixture(autouse=True)
 def set_warnings() -> None:
     """Configure warnings to show while running tests."""
-    warnings.simplefilter("default")
-    warnings.simplefilter("once", DeprecationWarning)
-
     # Warnings to suppress:
-    # How come these warnings are successfully suppressed here, but not in pyproject.toml??
 
     # Note: when writing the regex for the message, it's matched with re.match,
     # so it has to match the beginning of the message.  Add ".*" to make it
