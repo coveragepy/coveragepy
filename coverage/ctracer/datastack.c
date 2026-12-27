@@ -22,6 +22,8 @@ DataStack_dealloc(Stats *pstats, DataStack *pdata_stack)
 
     for (i = 0; i < pdata_stack->alloc; i++) {
         Py_XDECREF(pdata_stack->stack[i].file_data);
+        Py_XDECREF(pdata_stack->stack[i].disposition);
+        Py_XDECREF(pdata_stack->stack[i].file_tracer);
     }
     PyMem_Free(pdata_stack->stack);
 }

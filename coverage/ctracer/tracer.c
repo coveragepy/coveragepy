@@ -351,7 +351,8 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
      * if anything below fails, this frame's later events record nothing.
      */
     Py_CLEAR(self->pcur_entry->file_data);
-    self->pcur_entry->file_tracer = Py_None;
+    Py_CLEAR(self->pcur_entry->disposition);
+    Py_XSETREF(self->pcur_entry->file_tracer, Py_NewRef(Py_None));
     self->pcur_entry->started_context = FALSE;
 
     /* See if this frame begins a new context. */
@@ -565,7 +566,7 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         }
 
         self->pcur_entry->file_data = file_data;
-        self->pcur_entry->file_tracer = file_tracer;
+        Py_SETREF(self->pcur_entry->file_tracer, Py_NewRef(file_tracer));
 
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "traced");
     }
@@ -573,7 +574,9 @@ CTracer_handle_call(CTracer *self, PyFrameObject *frame)
         SHOWLOG(PyFrame_GetLineNumber(frame), filename, "skipped");
     }
 
+    /* The entry takes our reference to the disposition. */
     self->pcur_entry->disposition = disposition;
+    disposition = NULL;
 
     /* Make the frame right in case settrace(gettrace()) happens. */
     if (MyFrame_SetTrace(frame, (PyObject *)self) < 0) {
