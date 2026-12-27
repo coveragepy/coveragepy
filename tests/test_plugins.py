@@ -857,7 +857,7 @@ class GoodFileTracerTest(FileTracerTest):
             from racing_plugin import a_in_file_tracer, a_running, b_running, tracers
 
             # Compiled, not imported, so that no thread runs racer.py before A and B.
-            with open("racer.py") as f:
+            with open("racer.py", encoding="ascii") as f:
                 racer = compile(f.read(), "racer.py", "exec")
 
             def b_sync():
