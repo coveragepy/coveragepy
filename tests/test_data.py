@@ -1356,6 +1356,14 @@ class CoverageDataFilesTest(CoverageTest):
         covdata2.read()
         assert_arcs3_data(covdata2)
 
+    def test_data_file_erased_without_warn(self) -> None:
+        # CoverageData can be used without a warning function.
+        covdata = DebugCoverageData()
+        covdata.add_lines(LINES_1)
+        DebugCoverageData().erase()
+        covdata.add_lines({"c.py": [17]})
+        assert_line_counts(covdata, {"c.py": 1})
+
     def test_reading_missing_read_only_file(self) -> None:
         covdata = DebugCoverageData("nope", read_only=True)
         msg = r"Couldn't use data file '.*nope': it doesn't exist"
