@@ -12,6 +12,7 @@ import os.path
 import re
 import sqlite3
 import threading
+import weakref
 from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Any, TypeVar
 from unittest import mock
@@ -1605,6 +1606,20 @@ class NoDiskTest(CoverageTest):
         b = CoverageData(no_disk=True)
         b.update(a)
         assert b.measured_files() == {"foo.py"}
+
+    @pytest.mark.skipif(not env.CPYTHON, reason="Only CPython frees objects right away")
+    def test_freed_without_gc(self) -> None:
+        # We don't close in-memory connections, so they have to go away with the
+        # data object, not at some later garbage collection.
+        covdata = CoverageData(no_disk=True)
+        covdata.add_lines({"foo.py": [10, 20, 30]})
+        ref = weakref.ref(covdata)
+        gc.disable()
+        try:
+            del covdata
+            assert ref() is None
+        finally:
+            gc.enable()
 
     @pytest.mark.flaky
     def test_erase_doesnt_leak_memory(self) -> None:

@@ -12,6 +12,7 @@ import os
 import pathlib
 import re
 import sqlite3
+import weakref
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Never, cast
 
@@ -84,7 +85,9 @@ class SqliteDb:
         self.filename = filename
         self.no_disk = no_disk
         self.read_only = read_only
-        self.on_reconnect = on_reconnect
+        # The callback belongs to the object that holds us. A strong reference would
+        # be a cycle, keeping in-memory connections open until garbage collection.
+        self.on_reconnect = weakref.WeakMethod(on_reconnect) if on_reconnect else None
         self.connected_before = False
         self.journal_checked = False
         self.nest = 0
@@ -152,7 +155,9 @@ class SqliteDb:
         self.execute_void("pragma synchronous=off", fail_ok=True)
 
         if self.connected_before and self.on_reconnect is not None:
-            self.on_reconnect(self)
+            on_reconnect = self.on_reconnect()
+            assert on_reconnect is not None
+            on_reconnect(self)
         self.connected_before = True
 
     def close(self, force: bool = False) -> None:
