@@ -98,10 +98,11 @@ control what happens if the variable isn't defined in the environment:
 - Otherwise, missing environment variables will result in empty strings with no
   error.
 
-To make a path relative to the configuration file, use
-``${COVERAGE_CONFIG_DIR}``.  For example, if a subprocess starts in a different
-working directory, these settings let it measure the same source files and
-write data in the same directory as its parent:
+Variable substitution can also use ``${COVERAGE_CONFIG_DIR}``, the absolute
+directory containing the configuration file. You can use this to make other
+paths relative to the configuration file. For example, if a subprocess starts
+in a different working directory, these settings let it measure the same source
+files and write data in the same directory as its parent:
 
 .. code-block:: ini
 
@@ -109,10 +110,6 @@ write data in the same directory as its parent:
     source = ${COVERAGE_CONFIG_DIR}/src
     data_file = ${COVERAGE_CONFIG_DIR}/.coverage
     parallel = True
-
-During substitution, ``COVERAGE_CONFIG_DIR`` defaults to the absolute directory
-containing the configuration file.  A value set in the environment takes
-precedence.  Other relative paths still use the current working directory.
 
 
 Sample file

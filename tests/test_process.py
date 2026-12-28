@@ -1597,8 +1597,8 @@ class ProcessStartupTest(CoverageTest):
             "coverage.ini",
             """\
             [run]
-            source = ${COVERAGE_CONFIG_DIR-.}/src
-            data_file = ${COVERAGE_CONFIG_DIR-.}/.childdata
+            source = ${COVERAGE_CONFIG_DIR}/src
+            data_file = ${COVERAGE_CONFIG_DIR}/.childdata
             """,
         )
         self.del_environ("COVERAGE_CONFIG_DIR")

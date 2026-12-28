@@ -332,10 +332,13 @@ class CoverageConfig(TConfigurable, TPluginConfig):
 
         """
         abs_filename = os.path.abspath(filename)
-        # Give this file a default for COVERAGE_CONFIG_DIR without changing
+        # Give this file a value for COVERAGE_CONFIG_DIR without changing
         # the environment inherited by subprocesses reading other files.
         variables = collections.ChainMap(
-            os.environ, {"COVERAGE_CONFIG_DIR": os.path.dirname(abs_filename)}
+            os.environ,
+            {
+                "COVERAGE_CONFIG_DIR": os.path.dirname(abs_filename),
+            },
         )
         _, ext = os.path.splitext(filename)
         cp: TConfigParser
