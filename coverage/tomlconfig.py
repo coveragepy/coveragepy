@@ -30,7 +30,11 @@ class TomlConfigParser:
     # need for docstrings.
     # pylint: disable=missing-function-docstring
 
-    def __init__(self, our_file: bool, variables: Mapping[str, str] = os.environ) -> None:
+    def __init__(
+        self,
+        our_file: bool,
+        variables: Mapping[str, str] = os.environ,
+    ) -> None:
         self.our_file = our_file
         self.variables = variables
         self.data: dict[str, Any] = {}

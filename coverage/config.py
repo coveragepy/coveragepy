@@ -37,7 +37,11 @@ os = isolate_module(os)
 class HandyConfigParser(configparser.ConfigParser):
     """Our specialization of ConfigParser."""
 
-    def __init__(self, our_file: bool, variables: Mapping[str, str] = os.environ) -> None:
+    def __init__(
+        self,
+        our_file: bool,
+        variables: Mapping[str, str] = os.environ,
+    ) -> None:
         """Create the HandyConfigParser.
 
         `our_file` is True if this config file is specifically for coverage,
