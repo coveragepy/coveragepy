@@ -111,6 +111,7 @@ files and write data in the same directory as its parent:
     data_file = ${COVERAGE_CONFIG_DIR}/.coverage
     parallel = True
 
+.. version-added:: 7.19.0 ``${COVERAGE_CONFIG_DIR}``
 
 Sample file
 ...........
