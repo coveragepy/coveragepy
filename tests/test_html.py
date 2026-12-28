@@ -475,7 +475,7 @@ class HtmlDeltaTest(HtmlTestHelpers, CoverageTest):
         with open("htmlcov/status.json", encoding="utf-8") as status_json:
             status_data = json.load(status_json)
 
-        assert status_data["format"] == 5
+        assert status_data["format"] == 6
         status_data["format"] = 99
         with open("htmlcov/status.json", "w", encoding="utf-8") as status_json:
             json.dump(status_data, status_json)
@@ -1556,7 +1556,7 @@ assert len(math) == 18
         self.assert_exists("htmlcov/h\xe2t_py.html")
         with open("htmlcov/index.html", encoding="utf-8") as indexf:
             index = indexf.read()
-        assert '<a href="h&#226;t_py.html">h&#226;t.py</a>' in index
+        assert '<a href="h%C3%A2t_py.html">h&#226;t.py</a>' in index
 
     def test_ampersand_in_filename(self) -> None:
         # The file name on the index pages is escaped once, not twice.
@@ -1568,7 +1568,7 @@ assert len(math) == 18
         for page in ["index.html", "function_index.html"]:
             with open(f"htmlcov/{page}", encoding="utf-8") as indexf:
                 index = indexf.read()
-            assert '<a href="a&amp;b_py.html">a&amp;b.py</a>' in index
+            assert '<a href="a%26b_py.html">a&amp;b.py</a>' in index
 
     def test_accented_directory(self) -> None:
         # Make a file with a non-ascii character in the directory name.
@@ -1608,6 +1608,26 @@ assert len(math) == 18
                 parser = EventHandlerCollector()
                 parser.feed(f.read())
             assert parser.handlers == [], f"Injected handler in {page}: {parser.handlers}"
+
+    @pytest.mark.skipif(env.WINDOWS, reason="Windows filenames can't contain colons")
+    def test_filename_cant_be_a_url_scheme(self) -> None:
+        # A page's file name is used as a relative URL.  A source file name that
+        # starts with "javascript:" must not turn the links into script URLs.
+        name = "javascript:alert(1);a.py"
+        self.make_file(name, "def fn():\n    print('hi')\n")
+        self.make_file("b.py", "print('hi')")
+        self.make_data_file(lines={abs_file(name): [1], abs_file("b.py"): [1]})
+        cov = coverage.Coverage()
+        cov.load()
+        cov.html_report()
+
+        self.assert_exists("htmlcov/javascript:alert(1);a_py.html")
+        for page in glob.glob("htmlcov/*.html"):
+            with open(page, encoding="utf-8") as f:
+                html = f.read()
+            assert 'href="javascript:' not in html
+            if not page.endswith("a_py.html"):
+                assert 'href="javascript%3Aalert%281%29%3Ba_py.html' in html
 
 
 @pytest.mark.skipif(not testenv.DYN_CONTEXTS, reason="No dynamic contexts with this core.")

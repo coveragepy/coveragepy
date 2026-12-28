@@ -16,6 +16,7 @@ import json
 import os
 import re
 import string
+import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html import escape
@@ -237,6 +238,11 @@ class FileToReport:
         self.analysis = analysis
         self.rootname = flat_rootname(fr.relative_filename())
         self.html_filename = self.rootname + ".html"
+        # The file name is also used as a relative URL in links to the page.
+        # Source file names can have any characters, so quote it: a bare ":"
+        # would make the link a URL scheme, and "?", "#" or "%" would be taken
+        # as URL syntax.
+        self.html_url = urllib.parse.quote(self.html_filename)
         self.prev_html = self.next_html = ""
 
 
@@ -387,8 +393,8 @@ class HtmlReporter:
 
         if files_to_report:
             for ftr1, ftr2 in itertools.pairwise(files_to_report):
-                ftr1.next_html = ftr2.html_filename
-                ftr2.prev_html = ftr1.html_filename
+                ftr1.next_html = ftr2.html_url
+                ftr2.prev_html = ftr1.html_url
             files_to_report[0].prev_html = "index.html"
             files_to_report[-1].next_html = "index.html"
 
@@ -400,8 +406,8 @@ class HtmlReporter:
 
         # Write the index page.
         if files_to_report:
-            first_html = files_to_report[0].html_filename
-            final_html = files_to_report[-1].html_filename
+            first_html = files_to_report[0].html_url
+            final_html = files_to_report[-1].html_url
         else:
             first_html = final_html = "index.html"
         self.write_file_index_page(first_html, final_html)
@@ -561,7 +567,7 @@ class HtmlReporter:
 
         # Save this file's information for the index page.
         index_info = IndexItem(
-            url=ftr.html_filename,
+            url=ftr.html_url,
             file=ftr.fr.relative_filename(),
             nums=ftr.analysis.numbers,
         )
@@ -611,7 +617,7 @@ class HtmlReporter:
                     sorting_name = region.name.rpartition(".")[-1].lstrip("_")
                     page_data.summaries.append(
                         IndexItem(
-                            url=f"{ftr.html_filename}#t{region.start}",
+                            url=f"{ftr.html_url}#t{region.start}",
                             file=ftr.fr.relative_filename(),
                             description=(
                                 f"<data value='{escape(sorting_name)}'>"
@@ -626,7 +632,7 @@ class HtmlReporter:
                 if self.should_report(analysis, page_data):
                     page_data.summaries.append(
                         IndexItem(
-                            url=ftr.html_filename,
+                            url=ftr.html_url,
                             file=ftr.fr.relative_filename(),
                             description=(
                                 "<data value=''>"
@@ -709,7 +715,7 @@ class IncrementalChecker:
         {
             "note": "This file is an internal implementation detail ...",
             // A fixed number indicating the data format.  STATUS_FORMAT
-            "format": 5,
+            "format": 6,
             // The version of coverage.py
             "version": "7.4.4",
             // A hash of a number of global things, including the configuration
@@ -736,7 +742,7 @@ class IncrementalChecker:
     """
 
     STATUS_FILE = "status.json"
-    STATUS_FORMAT = 5
+    STATUS_FORMAT = 6
     NOTE = (
         "This file is an internal implementation detail to speed up HTML report"
         + " generation. Its format can change at any time. You might be looking"
