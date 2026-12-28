@@ -475,7 +475,7 @@ class HtmlDeltaTest(HtmlTestHelpers, CoverageTest):
         with open("htmlcov/status.json", encoding="utf-8") as status_json:
             status_data = json.load(status_json)
 
-        assert status_data["format"] == 5
+        assert status_data["format"] == 6
         status_data["format"] = 99
         with open("htmlcov/status.json", "w", encoding="utf-8") as status_json:
             json.dump(status_data, status_json)
@@ -853,6 +853,51 @@ class HtmlTest(HtmlTestHelpers, CoverageTest):
         self.assert_exists("htmlcov/main_file_py.html")
         self.assert_doesnt_exist("htmlcov/submodule___init___py.html")
 
+    def test_missing_arc_description_is_escaped(self) -> None:
+        # The description of a missing arc is plain text.  A plugin's file
+        # reporter can say anything, so it has to be escaped.
+        self.make_file(
+            "partial.py",
+            """\
+            a = 1
+            if a:
+                b = 3
+            """,
+        )
+        cov = coverage.Coverage(branch=True)
+        partial = self.start_import_stop(cov, "partial")
+        with mock.patch(
+            "coverage.python.PythonFileReporter.missing_arc_description",
+            return_value='line 2 didn\'t jump because "<img src=x onerror=alert(1)>" & more',
+        ):
+            cov.html_report(partial)
+        html = self.get_html_report_content("partial.py")
+        assert (
+            '<span class="annotate long">'
+            + "line 2 didn&#x27;t jump because "
+            + "&quot;&lt;img src=x onerror=alert(1)&gt;&quot; &amp; more"
+            + "</span>"
+        ) in html
+        assert "<img src=x" not in html
+
+    def test_region_kinds_are_escaped(self) -> None:
+        # The nouns for code regions come from the file reporter as plain text.
+        self.make_file("mod.py", "a = 1\n")
+        cov = coverage.Coverage()
+        mod = self.start_import_stop(cov, "mod")
+        with mock.patch(
+            "coverage.python.PythonFileReporter.code_region_kinds",
+            return_value=[("this & that", "<b>these</b> & those")],
+        ):
+            cov.html_report(mod)
+        with open("htmlcov/this & that_index.html", encoding="utf-8") as f:
+            index = f.read()
+        assert "<B>" not in index
+        assert ">&lt;B&gt;These&lt;/B&gt; &amp; Those</a>" in index
+        assert 'data-shortcut="n">this &amp; that<span class="arrows">' in index
+        assert "(no this &amp; that)" in index
+        assert 'href="this &amp; that_index.html"' in self.get_html_index_content()
+
 
 def filepath_to_regex(path: str) -> str:
     """Create a regex for scrubbing a file path."""
@@ -1000,17 +1045,18 @@ class HtmlGoldTest(HtmlTestHelpers, CoverageTest):
             '<span class="pc_cov">70%</span>',
             (
                 '<span class="annotate short">3&#x202F;&#x219B;&#x202F;6</span>'
-                + '<span class="annotate long">line 3 didn\'t jump to line 6 '
+                + '<span class="annotate long">line 3 didn&#x27;t jump to line 6 '
                 + "because the condition on line 3 was always true</span>"
             ),
             (
                 '<span class="annotate short">12&#x202F;&#x219B;&#x202F;exit</span>'
-                + "<span class=\"annotate long\">line 12 didn't return from function 'two' "
+                + '<span class="annotate long">line 12 didn&#x27;t return from function '
+                + "&#x27;two&#x27; "
                 + "because the condition on line 12 was always true</span>"
             ),
             (
                 '<span class="annotate short">20&#x202F;&#x219B;&#x202F;anywhere</span>'
-                + '<span class="annotate long">line 20 didn\'t jump anywhere: '
+                + '<span class="annotate long">line 20 didn&#x27;t jump anywhere: '
                 + "it always raised an exception.</span>"
             ),
         )
@@ -1510,7 +1556,7 @@ assert len(math) == 18
         self.assert_exists("htmlcov/h\xe2t_py.html")
         with open("htmlcov/index.html", encoding="utf-8") as indexf:
             index = indexf.read()
-        assert '<a href="h&#226;t_py.html">h&#226;t.py</a>' in index
+        assert '<a href="h%C3%A2t_py.html">h&#226;t.py</a>' in index
 
     def test_ampersand_in_filename(self) -> None:
         # The file name on the index pages is escaped once, not twice.
@@ -1522,7 +1568,7 @@ assert len(math) == 18
         for page in ["index.html", "function_index.html"]:
             with open(f"htmlcov/{page}", encoding="utf-8") as indexf:
                 index = indexf.read()
-            assert '<a href="a&amp;b_py.html">a&amp;b.py</a>' in index
+            assert '<a href="a%26b_py.html">a&amp;b.py</a>' in index
 
     def test_accented_directory(self) -> None:
         # Make a file with a non-ascii character in the directory name.
@@ -1562,6 +1608,26 @@ assert len(math) == 18
                 parser = EventHandlerCollector()
                 parser.feed(f.read())
             assert parser.handlers == [], f"Injected handler in {page}: {parser.handlers}"
+
+    @pytest.mark.skipif(env.WINDOWS, reason="Windows filenames can't contain colons")
+    def test_filename_cant_be_a_url_scheme(self) -> None:
+        # A page's file name is used as a relative URL.  A source file name that
+        # starts with "javascript:" must not turn the links into script URLs.
+        name = "javascript:alert(1);a.py"
+        self.make_file(name, "def fn():\n    print('hi')\n")
+        self.make_file("b.py", "print('hi')")
+        self.make_data_file(lines={abs_file(name): [1], abs_file("b.py"): [1]})
+        cov = coverage.Coverage()
+        cov.load()
+        cov.html_report()
+
+        self.assert_exists("htmlcov/javascript:alert(1);a_py.html")
+        for page in glob.glob("htmlcov/*.html"):
+            with open(page, encoding="utf-8") as f:
+                html = f.read()
+            assert 'href="javascript:' not in html
+            if not page.endswith("a_py.html"):
+                assert 'href="javascript%3Aalert%281%29%3Ba_py.html' in html
 
 
 @pytest.mark.skipif(not testenv.DYN_CONTEXTS, reason="No dynamic contexts with this core.")
