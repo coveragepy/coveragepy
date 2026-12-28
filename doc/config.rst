@@ -914,6 +914,18 @@ Settings particular to HTML reporting.  The settings in the ``[report]``
 section also apply to HTML output, where appropriate.
 
 
+.. _config_html_causes:
+
+[html] causes
+.............
+
+(boolean, default True) Should the index pages of the HTML report show badges
+chosen at random, encouraging support for causes including supporting
+coverage.py.
+
+.. version-added:: 7.19.0
+
+
 .. _config_html_directory:
 
 [html] directory

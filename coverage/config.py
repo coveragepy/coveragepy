@@ -263,6 +263,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
 
         # Defaults for [html]
         self.extra_css: str | None = None
+        self.html_causes = True
         self.html_dir = "htmlcov"
         self.html_skip_covered: bool | None = None
         self.html_skip_empty: bool | None = None
@@ -485,6 +486,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
         #
         # [html]
         ("extra_css", "html:extra_css"),
+        ("html_causes", "html:causes", "boolean"),
         ("html_dir", "html:directory", "file"),
         ("html_skip_covered", "html:skip_covered", "boolean"),
         ("html_skip_empty", "html:skip_empty", "boolean"),

@@ -65,9 +65,18 @@
         </form>
 
         <h2>
-            {% for ibtn in index_buttons %}
-                <a class="button{% if ibtn.current %} current{% endif %}"{% if ibtn.url %} href="{{ ibtn.url|escape }}"{% endif %}>{{ ibtn.label|escape }}</a>{#-#}
-            {% endfor %}
+            <span class="buttons">
+                {% for ibtn in index_buttons %}
+                    <a{% if ibtn.current %} class="current"{% endif %}{% if ibtn.url %} href="{{ ibtn.url|escape }}"{% endif %}>{{ ibtn.label|escape }}</a>
+                {% endfor %}
+            </span>
+            {% if causes %}
+                <span class="causes">
+                    {% for cause in causes %}
+                        <a href="{{ cause.url|escape }}" target="_blank"><img src="{{ cause.image|escape }}" alt="{{ cause.text|escape }}"></a>
+                    {% endfor %}
+                </span>
+            {% endif %}
         </h2>
 
         <p class="text">

@@ -34,7 +34,7 @@ files to tests/gold.
 Once you've copied the actual results to the gold files, or to check your work
 again, you can run just the failed tests again with::
 
-    tox -e py39 -- -n 0 --lf
+    tox -e py315 -- -n 0 --lf
 
 The saved HTML files in the html directories can't be viewed properly without
 the supporting CSS and Javascript files. But we don't want to save copies of

@@ -801,6 +801,7 @@ class ConfigFileTest(UsingModulesMixin, CoverageTest):
 
         directory    =     c:\\tricky\\dir.somewhere
         extra_css=something/extra.css
+        causes = no
         title = Title & nums # nums!
         [{section}xml]
         output=mycov.xml
@@ -876,6 +877,7 @@ class ConfigFileTest(UsingModulesMixin, CoverageTest):
         assert cov.config.skip_empty
         assert cov.config.html_dir == r"c:\tricky\dir.somewhere"
         assert cov.config.extra_css == "something/extra.css"
+        assert not cov.config.html_causes
         assert cov.config.html_title == "Title & nums # nums!"
 
         assert cov.config.xml_output == "mycov.xml"

@@ -206,7 +206,7 @@ setup_args = dict(
     url="https://github.com/coveragepy/coveragepy",
     project_urls={
         "Documentation": version_data["__url__"],
-        "Funding": "https://github.com/sponsors/nedbat",
+        "Funding": "https://github.com/sponsors/coveragepy",
         "Issues": "https://github.com/coveragepy/coveragepy/issues",
         "Mastodon": "https://hachyderm.io/@coveragepy",
         "Mastodon (nedbat)": "https://hachyderm.io/@nedbat",

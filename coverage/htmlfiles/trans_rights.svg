@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="20" viewBox="0 0 108 20" role="img" aria-labelledby="title">
+  <title id="title">Trans rights</title>
+  <style>
+    .label { fill: #eee; }
+    .border { fill: none; stroke: #ccc; }
+    text { fill: #333; font: 11px Verdana, Geneva, "DejaVu Sans", sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      .label { fill: #333; }
+      .border { stroke: #444; }
+      text { fill: #eee; }
+      .picture { opacity: 0.85; }
+    }
+  </style>
+  <defs>
+    <clipPath id="round-corners"><rect width="108" height="20" rx="3"/></clipPath>
+  </defs>
+  <g clip-path="url(#round-corners)">
+    <rect class="label" width="108" height="20"/>
+    <g class="picture">
+      <rect y="0" width="28" height="20" fill="#5bcefa"/>
+      <rect y="4" width="28" height="12" fill="#f5a9b8"/>
+      <rect y="8" width="28" height="4" fill="#ffffff"/>
+    </g>
+  </g>
+  <rect class="border" x=".5" y=".5" width="107" height="19" rx="2.5"/>
+  <text x="35" y="14" textLength="66">Trans rights</text>
+</svg>

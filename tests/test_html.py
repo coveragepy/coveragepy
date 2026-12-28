@@ -37,6 +37,11 @@ from tests.helpers import assert_coverage_warnings
 class HtmlTestHelpers(CoverageTest):
     """Methods that help with HTML tests."""
 
+    def setUp(self) -> None:
+        super().setUp()
+        # Always choose the same causes, so reports are repeatable.
+        self.set_environ("COVERAGE_HTML_CAUSES", "02")
+
     def create_initial_files(self) -> None:
         """Create the source files we need to run these tests."""
         self.make_file(
@@ -258,7 +263,15 @@ class HtmlDeltaTest(HtmlTestHelpers, CoverageTest):
         self.assert_exists("htmlcov/.gitignore")
         # Cache-busted files have random data in the name, but they should all
         # be there, and there should only be one of each.
-        statics = ["style.css", "coverage_html.js", "keybd_closed.png", "favicon_32.png"]
+        statics = [
+            "style.css",
+            "coverage_html.js",
+            "keybd_closed.png",
+            "favicon_32.png",
+            "trans_rights.svg",
+            "help_ukraine.svg",
+            "sponsor.svg",
+        ]
         files = os.listdir("htmlcov")
         for static in statics:
             base, ext = os.path.splitext(static)
@@ -541,6 +554,54 @@ class HtmlTitleTest(HtmlTestHelpers, CoverageTest):
         )
         assert expected in index
         assert "<h1>&#171;&#964;&#945;&#1041;&#1068;&#8467;&#963;&#187; &amp; st&#252;ff!:" in index
+
+
+class HtmlCausesTest(HtmlTestHelpers, CoverageTest):
+    """Tests of the cause badges on the index pages."""
+
+    def get_badges(
+        self,
+        filename: str,
+        expected: int | None = None,
+    ) -> list[tuple[str, str]]:
+        """Return the (url, image file) pairs for the badges in an HTML file."""
+        with open(f"htmlcov/{filename}", encoding="utf-8") as f:
+            badges = re.findall(r'<a href="([^"]*)"[^>]*><img src="([^"]*\.svg)"', f.read())
+        if expected is not None:
+            assert len(set(badges)) == len(badges) == expected
+        return badges
+
+    def test_two_badges_on_index_pages(self) -> None:
+        self.del_environ("COVERAGE_HTML_CAUSES")
+        self.create_initial_files()
+        self.run_coverage()
+        badges = self.get_badges("index.html", expected=2)
+        assert self.get_badges("function_index.html") == badges
+        assert self.get_badges("class_index.html") == badges
+        assert self.get_badges("main_file_py.html") == []
+        for _, image in badges:
+            self.assert_exists(f"htmlcov/{image}")
+
+    def test_all_badges_get_chosen(self) -> None:
+        self.del_environ("COVERAGE_HTML_CAUSES")
+        self.create_initial_files()
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "main_file")
+        urls: set[str] = set()
+        for _ in range(20):
+            cov.html_report()
+            urls.update(url for url, _ in self.get_badges("index.html", expected=2))
+        assert urls == {
+            "https://transequality.org",
+            "https://vshymanskyy.github.io/StandWithUkraine",
+            "https://github.com/sponsors/coveragepy",
+        }
+
+    def test_turned_off(self) -> None:
+        self.create_initial_files()
+        self.make_file(".coveragerc", "[html]\ncauses = False\n")
+        self.run_coverage()
+        assert self.get_badges("index.html") == []
 
 
 class HtmlWithUnparsableFilesTest(HtmlTestHelpers, CoverageTest):

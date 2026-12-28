@@ -97,6 +97,13 @@ $dark-context-bg-color:   #056;
     }
 }
 
+// Clicking shouldn't show an outline, but keyboard users still need to see one.
+@mixin no-click-border {
+    &:active, &:focus:not(:focus-visible) {
+        outline: none;
+    }
+}
+
 @mixin button-shape {
     font-family: inherit;
     font-size: inherit;
@@ -198,17 +205,48 @@ header {
         margin-top: .5em;
         font-size: 1em;
 
-        a.button {
-            @include button-shape;
-            &.current {
-                border: 2px solid;
-                background: $light-bg;
-                @include background-dark($dark-bg);
-                border-color: $light-gray4;
-                @include border-color-dark($dark-gray4);
-                cursor: default;
+        .buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .25em .5em;
+
+            a {
+                @include button-shape;
+                margin: 0;
+                &.current {
+                    border: 2px solid;
+                    // Offset the thicker border.
+                    margin: -1px;
+                    background: $light-bg;
+                    @include background-dark($dark-bg);
+                    border-color: $light-gray4;
+                    @include border-color-dark($dark-gray4);
+                    cursor: default;
+                }
             }
         }
+
+        .causes {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .25em .5em;
+
+            a {
+                @include no-click-border;
+                img {
+                    display: block;
+                }
+            }
+        }
+    }
+
+    .indexfile & h2 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25em 2em;
+        // The buttons are taller than the text, so use less margin around them.
+        margin: .375em 0 -.125em;
     }
 
     p.text {

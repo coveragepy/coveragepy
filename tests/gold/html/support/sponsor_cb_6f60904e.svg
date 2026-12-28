@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="20" viewBox="0 0 152 20" role="img" aria-labelledby="title">
+  <title id="title">Sponsor coverage.py</title>
+  <style>
+    .label { fill: #eee; }
+    .border { fill: none; stroke: #ccc; }
+    text { fill: #333; font: 11px Verdana, Geneva, "DejaVu Sans", sans-serif; }
+    .heart-bg { fill: #f5b5d0; }
+    .heart { fill: #c2185b; }
+    @media (prefers-color-scheme: dark) {
+      .label { fill: #333; }
+      .border { stroke: #444; }
+      text { fill: #eee; }
+      .heart-bg { fill: #6b2145; }
+      .heart { fill: #ff8fbd; }
+    }
+  </style>
+  <defs>
+    <clipPath id="round-corners"><rect width="152" height="20" rx="3"/></clipPath>
+  </defs>
+  <g clip-path="url(#round-corners)">
+    <rect class="label" width="152" height="20"/>
+    <g class="picture">
+      <rect class="heart-bg" width="28" height="20"/>
+      <path class="heart" transform="translate(8 4)" d="M6 11L1 6A3 3 0 0 1 6 2A3 3 0 0 1 11 6Z"/>
+    </g>
+  </g>
+  <rect class="border" x=".5" y=".5" width="151" height="19" rx="2.5"/>
+  <text x="35" y="14" textLength="110">Sponsor coverage.py</text>
+</svg>

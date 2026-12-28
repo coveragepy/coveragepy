@@ -120,5 +120,5 @@ Licensed under the `Apache 2.0 License`_.  For details, see `NOTICE.txt`_.
     :target: https://hachyderm.io/@coveragepy
     :alt: coveragepy on Mastodon
 .. |sponsor| image:: https://img.shields.io/badge/%E2%9D%A4-Sponsor%20me-brightgreen?style=flat&logo=GitHub
-    :target: https://github.com/sponsors/nedbat
+    :target: https://github.com/sponsors/coveragepy
     :alt: Sponsor me on GitHub
