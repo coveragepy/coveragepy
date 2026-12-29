@@ -165,7 +165,7 @@ class SignalHandlerTest(CoverageTest):
         ("traced_file.py", True),
     ],
 )
-def test_only_traced_code_is_retained(filename, retained) -> None:
+def test_only_traced_code_is_retained(filename: str, retained: bool) -> None:
     # https://github.com/coveragepy/coveragepy/issues/2421
     code = compile("x = 1", filename, "exec")
     code_ref = weakref.ref(code)
