@@ -20,7 +20,7 @@ from types import CodeType
 from typing import Any, NewType, cast
 
 from coverage import env
-from coverage.bytecode import BranchArcResolver, bytes_to_lines
+from coverage.bytecode import BranchArcResolver, ByteToLine
 from coverage.debug import short_filename, short_stack
 from coverage.exceptions import NoSource
 from coverage.misc import isolate_module
@@ -174,7 +174,7 @@ class CodeInfo:
     """The information we want about each code object."""
 
     file_data: TTraceFileData
-    byte_to_line: dict[TOffset, TLineNo] | None
+    byte_to_line: ByteToLine | None
 
     # Lazily-created resolver of branch events to arcs, created on the
     # first branch event in the code object.
@@ -371,9 +371,9 @@ class SysMonitor(Tracer):
             finally:
                 self.unlock_data()
             file_data = self.data[tracename]
-            # byte_to_line is only read by the arc callbacks
-            b2l = bytes_to_lines(code) if self.trace_arcs else None
-
+            # ByteToLine is only read by the arc callbacks
+            b2l = ByteToLine(code) if self.trace_arcs else None
+            
             self.code_infos[id(code)] = CodeInfo(
                 file_data=file_data,
                 byte_to_line=b2l,

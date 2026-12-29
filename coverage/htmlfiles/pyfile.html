@@ -117,7 +117,7 @@
             <span class="r">
                 {% if line.annotate %}
                     <span class="annotate short">{{line.annotate}}</span>
-                    <span class="annotate long">{{line.annotate_long}}</span>
+                    <span class="annotate long">{{line.annotate_long|escape}}</span>
                 {% endif %}
                 {% if line.contexts %}
                     <label for="ctxs{{line.number}}" class="ctx">{{ line.contexts_label }}</label>

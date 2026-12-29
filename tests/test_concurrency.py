@@ -830,7 +830,7 @@ class SigtermTest(CoverageTest):
         out_lines = out.splitlines()
         assert len(out_lines) in [2, 3]
         assert out_lines[:2] == ["START", "SIGTERM"]
-        if len(out_lines) == 3:  # pragma: only macos
+        if len(out_lines) == 3:  # pragma: partial if not main
             assert out_lines[2] == "Terminated"
         out = self.run_command("coverage report -m")
         expected = "handler.py 5 1 80% 6"

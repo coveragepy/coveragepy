@@ -98,6 +98,20 @@ control what happens if the variable isn't defined in the environment:
 - Otherwise, missing environment variables will result in empty strings with no
   error.
 
+Variable substitution can also use ``${COVERAGE_CONFIG_DIR}``, the absolute
+directory containing the configuration file. You can use this to make other
+paths relative to the configuration file. For example, if a subprocess starts
+in a different working directory, these settings let it measure the same source
+files and write data in the same directory as its parent:
+
+.. code-block:: ini
+
+    [run]
+    source = ${COVERAGE_CONFIG_DIR}/src
+    data_file = ${COVERAGE_CONFIG_DIR}/.coverage
+    parallel = True
+
+.. version-added:: 7.19.0 ``${COVERAGE_CONFIG_DIR}``
 
 Sample file
 ...........
@@ -898,6 +912,18 @@ with ``-`` for descending sort (for example, "-cover").
 
 Settings particular to HTML reporting.  The settings in the ``[report]``
 section also apply to HTML output, where appropriate.
+
+
+.. _config_html_causes:
+
+[html] causes
+.............
+
+(boolean, default True) Should the index pages of the HTML report show badges
+chosen at random, encouraging support for causes including supporting
+coverage.py.
+
+.. version-added:: 7.19.0
 
 
 .. _config_html_directory:

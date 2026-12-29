@@ -25,7 +25,7 @@ update-gold:	## Copy actual output files from latest tests to gold files.
 
 update-support:	## Copy latest support files here for posterity.
 	python -m pip install -e ../../..
-	git rm --ignore-unmatch support/*.{css,js,png}
+	git rm --ignore-unmatch support/*.{css,js,png,svg}
 	mkdir -p support
-	python ../../../tools/igor.py copy_with_hash ../../../coverage/htmlfiles/*.{css,js,png} support
+	python ../../../tools/igor.py copy_with_hash ../../../coverage/htmlfiles/*.{css,js,png,svg} support
 	git add support

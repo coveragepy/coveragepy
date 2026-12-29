@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import array
 import dis
 from collections.abc import Iterable, Mapping
 from types import CodeType
@@ -73,14 +74,33 @@ class ByteParser:
             yield from bp._line_numbers()
 
 
-def bytes_to_lines(code: CodeType) -> dict[TOffset, TLineNo]:
-    """Make a dict mapping byte code offsets to line numbers."""
-    b2l = {}
-    for bstart, bend, lineno in code.co_lines():
-        if lineno is not None:
-            for boffset in range(bstart, bend, 2):
-                b2l[boffset] = lineno
-    return b2l
+class ByteToLine:
+    """Map the byte code offsets of a code object to their line numbers.
+
+    The sysmon core keeps one of these for every code object it measures for
+    branches, for the whole run.  An array of one int per two-byte code unit is
+    much smaller than a dict, which needs an entry and often an int object for
+    each unit.
+
+    """
+
+    def __init__(self, code: CodeType) -> None:
+        # co_lines() ranges start at 0 and follow each other with no gaps, so
+        # the code unit at offset N is at index N // 2.
+        self.lines = array.array("i")
+        for start, end, lineno in code.co_lines():
+            # -1 marks a code unit with no line number.
+            self.lines.extend([-1 if lineno is None else lineno] * ((end - start) // 2))
+
+    def get(self, offset: TOffset) -> TLineNo | None:
+        """The line number of the code unit at `offset`, or None if it has none."""
+        if offset < 0:
+            return None
+        try:
+            line = self.lines[offset // 2]
+        except IndexError:
+            return None
+        return line if line >= 0 else None
 
 
 def op_set(*op_names: str) -> set[int]:
@@ -107,8 +127,9 @@ RETURNS = op_set(
 )
 
 # Opcodes that do not fall through. The bytecode after them belongs to
-# another path (for example the swallowed-exception side of a with).
-NO_FALL_THROUGH = op_set("RERAISE")
+# another path (for example the swallowed-exception side of a with, or the
+# statement after a failed assert).
+NO_FALL_THROUGH = op_set("RERAISE", "RAISE_VARARGS")
 
 
 # CACHE doesn't exist in PyPy, but the branch resolver is only used
@@ -145,7 +166,7 @@ class BranchArcResolver:
     def __init__(
         self,
         code: CodeType,
-        byte_to_line: Mapping[TOffset, TLineNo],
+        byte_to_line: ByteToLine,
         multiline_map: Mapping[TLineNo, TLineNo],
     ) -> None:
         self.code = code

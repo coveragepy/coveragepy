@@ -138,8 +138,9 @@ filterwarnings = [
     # so it has to match the beginning of the message.  Add ".*" to make it
     # match something in the middle of the message.
 
-    ## Pytest warns if it can't collect things that seem to be tests. This should be an error.
-    "error::pytest.PytestCollectionWarning",
+    # Any warning should be an error, so we don't overlook noise being added to
+    # the test runs.
+    "error",
 ]
 
 verbosity_assertions = 5

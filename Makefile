@@ -237,7 +237,7 @@ sample_html: clean _install_e		#- Generate sample HTML report.
 		rm -rf htmlcov; \
 		PYTEST_ADDOPTS= coverage run --branch --source=cogapp -m pytest -k CogTestsInMemory; \
 		coverage combine; \
-		coverage html
+		COVERAGE_HTML_CAUSES=02 coverage html
 	rm -rf $(SAMPLE_HTML)
 	cp -r ~/cog/htmlcov/ $(SAMPLE_HTML)/
 	rm $(SAMPLE_HTML)/.gitignore $(SAMPLE_HTML)/status.json
