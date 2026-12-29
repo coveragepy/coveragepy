@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import tomllib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TypeVar
 
 from coverage import config
@@ -30,8 +30,13 @@ class TomlConfigParser:
     # need for docstrings.
     # pylint: disable=missing-function-docstring
 
-    def __init__(self, our_file: bool) -> None:
+    def __init__(
+        self,
+        our_file: bool,
+        variables: Mapping[str, str] = os.environ,
+    ) -> None:
         self.our_file = our_file
+        self.variables = variables
         self.data: dict[str, Any] = {}
 
     def read(self, filenames: Iterable[str]) -> list[str]:
@@ -97,7 +102,7 @@ class TomlConfigParser:
         """
         name, value = self._get(section, option)
         if isinstance(value, str):
-            value = substitute_variables(value, os.environ)
+            value = substitute_variables(value, self.variables)
         return name, value
 
     def has_option(self, section: str, option: str) -> bool:
@@ -171,7 +176,7 @@ class TomlConfigParser:
         values = [
             substitute_variables(
                 self._check_type(name, option, value, str, None, "a list of strings"),
-                os.environ,
+                self.variables,
             )
             for value in values
         ]

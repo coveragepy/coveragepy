@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="116" height="20" viewBox="0 0 116 20" role="img" aria-labelledby="title">
+  <title id="title">Help Ukraine</title>
+  <style>
+    .label { fill: #eee; }
+    .border { fill: none; stroke: #ccc; }
+    text { fill: #333; font: 11px Verdana, Geneva, "DejaVu Sans", sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      .label { fill: #333; }
+      .border { stroke: #444; }
+      text { fill: #eee; }
+      .picture { opacity: 0.85; }
+    }
+  </style>
+  <defs>
+    <clipPath id="round-corners"><rect width="116" height="20" rx="3"/></clipPath>
+  </defs>
+  <g clip-path="url(#round-corners)">
+    <rect class="label" width="116" height="20"/>
+    <g class="picture">
+      <rect y="0" width="28" height="10" fill="#0056b3"/>
+      <rect y="10" width="28" height="10" fill="#ffd700"/>
+    </g>
+  </g>
+  <rect class="border" x=".5" y=".5" width="115" height="19" rx="2.5"/>
+  <text x="35" y="14" textLength="74">Help Ukraine</text>
+</svg>

@@ -18,7 +18,7 @@ supported on:
 
 .. PYVERSIONS
 
-* Python 3.11 through 3.16.0a2, including free-threading.
+* Python 3.11 through 3.16.0a3, including free-threading.
 * PyPy3 version 3.11.
 
 .. ifconfig:: prerelease
@@ -27,6 +27,15 @@ supported on:
     apply.** The latest stable version is coverage.py 7.12.0, `described here`_.
 
 .. _described here: http://coverage.readthedocs.io/
+
+
+.. image:: https://raw.githubusercontent.com/coveragepy/coveragepy/main/doc/media/trans-rights.svg
+    :target: https://transequality.org
+    :alt: Trans rights are human rights
+
+.. image:: https://raw.githubusercontent.com/coveragepy/coveragepy/main/doc/media/stand-with-ukraine.svg
+    :target: https://vshymanskyy.github.io/StandWithUkraine
+    :alt: Stand with Ukraine
 
 
 Quick start

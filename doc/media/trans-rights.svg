@@ -1,0 +1,13 @@
+<svg viewBox="0 0 800 65" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title">
+  <title id="title">Trans rights are human rights</title>
+  <defs>
+    <clipPath id="round-corners"><rect width="800" height="65" rx="3"/></clipPath>
+  </defs>
+  <g clip-path="url(#round-corners)">
+    <rect width="800" height="65" fill="#5bcefa"/>
+    <rect y="13" width="800" height="39" fill="#f5a9b8"/>
+    <rect y="26" width="800" height="13" fill="#ffffff"/>
+  </g>
+  <text x="400" y="44" text-anchor="middle" fill="#1f1a3d"
+    font-family="Helvetica, Arial, sans-serif" font-size="32" font-weight="bold">Trans rights are human rights</text>
+</svg>

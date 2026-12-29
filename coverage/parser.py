@@ -683,7 +683,7 @@ class AstArcAnalyzer:
 
     The .analyze() method does the work, and populates these attributes:
 
-    `arcs`: a set of (from, to) pairs of the the arcs possible in the code.
+    `arcs`: a set of (from, to) pairs of the arcs possible in the code.
 
     `missing_arc_fragments`: a dict mapping (from, to) arcs to lists of
     message fragments explaining why the arc is missing from execution::

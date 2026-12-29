@@ -40,17 +40,27 @@ header .content { padding: 1rem 3.5rem; }
 
 header h2 { margin-top: .5em; font-size: 1em; }
 
-header h2 a.button { font-family: inherit; font-size: inherit; border: 1px solid; border-radius: .2em; background: #eee; color: inherit; text-decoration: none; padding: .1em .5em; margin: 1px calc(.1em + 1px); cursor: pointer; border-color: #ccc; }
+header h2 .buttons { display: flex; flex-wrap: wrap; gap: .25em .5em; }
 
-@media (prefers-color-scheme: dark) { header h2 a.button { background: #333; } }
+header h2 .buttons a { font-family: inherit; font-size: inherit; border: 1px solid; border-radius: .2em; background: #eee; color: inherit; text-decoration: none; padding: .1em .5em; margin: 1px calc(.1em + 1px); cursor: pointer; border-color: #ccc; margin: 0; }
 
-@media (prefers-color-scheme: dark) { header h2 a.button { border-color: #444; } }
+@media (prefers-color-scheme: dark) { header h2 .buttons a { background: #333; } }
 
-header h2 a.button.current { border: 2px solid; background: #fff; border-color: #999; cursor: default; }
+@media (prefers-color-scheme: dark) { header h2 .buttons a { border-color: #444; } }
 
-@media (prefers-color-scheme: dark) { header h2 a.button.current { background: #1e1e1e; } }
+header h2 .buttons a.current { border: 2px solid; margin: -1px; background: #fff; border-color: #999; cursor: default; }
 
-@media (prefers-color-scheme: dark) { header h2 a.button.current { border-color: #777; } }
+@media (prefers-color-scheme: dark) { header h2 .buttons a.current { background: #1e1e1e; } }
+
+@media (prefers-color-scheme: dark) { header h2 .buttons a.current { border-color: #777; } }
+
+header h2 .causes { display: flex; flex-wrap: wrap; gap: .25em .5em; }
+
+header h2 .causes a:active, header h2 .causes a:focus:not(:focus-visible) { outline: none; }
+
+header h2 .causes a img { display: block; }
+
+.indexfile header h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .25em 2em; margin: .375em 0 -.125em; }
 
 header p.text { margin: .5em 0 -.5em; color: #666; font-style: italic; }
 
