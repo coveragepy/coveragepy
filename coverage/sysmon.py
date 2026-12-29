@@ -373,7 +373,7 @@ class SysMonitor(Tracer):
             file_data = self.data[tracename]
             # ByteToLine is only read by the arc callbacks
             b2l = ByteToLine(code) if self.trace_arcs else None
-            
+
             self.code_infos[id(code)] = CodeInfo(
                 file_data=file_data,
                 byte_to_line=b2l,
