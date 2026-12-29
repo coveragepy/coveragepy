@@ -136,9 +136,10 @@ invoke :func:`coverage.process_startup` when Python processes start.
 
 Each process interprets relative file paths in the configuration file relative
 to its own current directory, not to the location of the file.  If your
-subprocesses run in other directories, use absolute paths.  For example, set an
-environment variable to your project directory, and use it in the
-:ref:`configuration file <config>`: ``data_file = ${PROJECT_DIR}/.coverage``.
+subprocesses run in other directories, start the paths with
+``${COVERAGE_CONFIG_DIR}``, the directory of the
+:ref:`configuration file <config>`:
+``data_file = ${COVERAGE_CONFIG_DIR}/.coverage``.
 
 How you set ``COVERAGE_PROCESS_START`` depends on the details of how you create
 subprocesses.  As long as the environment variable is visible in your
