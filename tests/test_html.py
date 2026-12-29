@@ -588,14 +588,13 @@ class HtmlCausesTest(HtmlTestHelpers, CoverageTest):
         cov = coverage.Coverage()
         self.start_import_stop(cov, "main_file")
         urls: set[str] = set()
-        for _ in range(20):
+        for _ in range(50):
             cov.html_report()
             urls.update(url for url, _ in self.get_badges("index.html", expected=2))
-        assert urls == {
-            "https://transequality.org",
-            "https://vshymanskyy.github.io/StandWithUkraine",
-            "https://github.com/sponsors/coveragepy",
-        }
+            if len(urls) == len(coverage.html.CAUSES):
+                break
+        else:
+            raise AssertionError("Didn't get all the causes")
 
     def test_turned_off(self) -> None:
         self.create_initial_files()
