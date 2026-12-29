@@ -20,21 +20,6 @@ MULTI_PY = "x = (\n    1 +\n    2\n)\ny = 5\n"
 MULTI_MAP = {1: 1, 2: 1, 3: 1, 4: 1}
 
 
-@pytest.mark.skipif(not testenv.SYS_MON, reason="Requires the sysmon core")
-def test_untraced_code_is_not_retained() -> None:
-    def code_is_retained() -> bool:
-        code = compile("x = 1", "<generated>", "exec")
-        code_ref = weakref.ref(code)
-        cov = Coverage(data_file=None)
-        with cov.collect():
-            exec(code, {})
-            del code
-            gc.collect()
-            return code_ref() is not None
-
-    assert not code_is_retained()
-
-
 class ComputeMultilineMapTest(CoverageTest):
     """Tests of compute_multiline_map."""
 
@@ -170,3 +155,24 @@ class SignalHandlerTest(CoverageTest):
         )
         out = self.run_command(f"python prog.py {raise_in}")
         assert out == "[2, 5]\n"
+
+
+@pytest.mark.skipif(not testenv.SYS_MON, reason="Requires the sysmon core")
+@pytest.mark.parametrize(
+    "filename, retained",
+    [
+        ("<not-traced>", False),
+        ("traced_file.py", True),
+    ],
+)
+def test_only_traced_code_is_retained(filename, retained) -> None:
+    # https://github.com/coveragepy/coveragepy/issues/2421
+    code = compile("x = 1", filename, "exec")
+    code_ref = weakref.ref(code)
+    cov = Coverage(data_file=None)
+    with cov.collect():
+        exec(code, {})
+    del code
+    gc.collect()
+    # File names starting with "<" aren't traced, so the code object isn't kept.
+    assert (code_ref() is not None) == retained
