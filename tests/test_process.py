@@ -1590,6 +1590,28 @@ class ProcessStartupTest(CoverageTest):
         data.read()
         assert line_counts(data)["sub.py"] == 3
 
+    def test_config_dir_in_subprocess(self) -> None:
+        # The child starts elsewhere, but measures and writes data in the project.
+        self.make_file("src/child.py", "answer = 42\n")
+        self.make_file(
+            "coverage.ini",
+            """\
+            [run]
+            source = ${COVERAGE_CONFIG_DIR}/src
+            data_file = ${COVERAGE_CONFIG_DIR}/.childdata
+            """,
+        )
+        self.del_environ("COVERAGE_CONFIG_DIR")
+        self.set_environ("COVERAGE_PROCESS_START", os.path.abspath("coverage.ini"))
+        os.mkdir("elsewhere")
+        with chdir("elsewhere"):
+            self.run_command("python ../src/child.py")
+            self.assert_doesnt_exist(".childdata")
+
+        data = coverage.CoverageData(".childdata")
+        data.read()
+        assert line_counts(data) == {"child.py": 1}
+
     def test_subprocess_with_pth_files_and_parallel(self) -> None:
         # https://github.com/coveragepy/coveragepy/issues/492
         self.make_main_and_sub()

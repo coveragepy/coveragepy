@@ -409,6 +409,42 @@ class ConfigTest(CoverageTest):
         assert cov.config.data_file == "hello-world.fooey"
         assert cov.config.exclude_list == ["the_$one", "anotherZZZ", "xZZZy", "xy", "huh${X}what"]
 
+    @pytest.mark.parametrize(
+        "filename, contents",
+        [
+            (
+                "setup.cfg",
+                """\
+                [coverage:run]
+                source = $COVERAGE_CONFIG_DIR/src, other
+                data_file = ${COVERAGE_CONFIG_DIR}/.coverage
+                """,
+            ),
+            (
+                "pyproject.toml",
+                """\
+                [tool.coverage.run]
+                source = ["$COVERAGE_CONFIG_DIR/src", "other"]
+                data_file = "${COVERAGE_CONFIG_DIR}/.coverage"
+                """,
+            ),
+        ],
+    )
+    def test_config_dir_variable(self, filename: str, contents: str) -> None:
+        self.del_environ("COVERAGE_CONFIG_DIR")
+        for directory in ["one", "two"]:
+            config_file = self.make_file(os.path.join(directory, filename), contents)
+            config = Coverage(config_file=config_file).config
+            here = os.path.abspath(directory)
+            assert config.source == [f"{here}/src", "other"]
+            assert config.data_file == f"{here}/.coverage"
+            assert "COVERAGE_CONFIG_DIR" not in os.environ
+
+        # Keep the meaning of an existing environment variable.
+        self.set_environ("COVERAGE_CONFIG_DIR", "override")
+        config = Coverage(config_file=os.path.join("one", filename)).config
+        assert config.data_file == "override/.coverage"
+
     def test_tilde_in_config(self) -> None:
         # Config entries that are file paths can be tilde-expanded.
         self.make_file(
@@ -766,6 +802,7 @@ class ConfigFileTest(UsingModulesMixin, CoverageTest):
 
         directory    =     c:\\tricky\\dir.somewhere
         extra_css=something/extra.css
+        causes = no
         title = Title & nums # nums!
         [{section}xml]
         output=mycov.xml
@@ -841,6 +878,7 @@ class ConfigFileTest(UsingModulesMixin, CoverageTest):
         assert cov.config.skip_empty
         assert cov.config.html_dir == r"c:\tricky\dir.somewhere"
         assert cov.config.extra_css == "something/extra.css"
+        assert not cov.config.html_causes
         assert cov.config.html_title == "Title & nums # nums!"
 
         assert cov.config.xml_output == "mycov.xml"

@@ -38,7 +38,11 @@ os = isolate_module(os)
 class HandyConfigParser(configparser.ConfigParser):
     """Our specialization of ConfigParser."""
 
-    def __init__(self, our_file: bool) -> None:
+    def __init__(
+        self,
+        our_file: bool,
+        variables: Mapping[str, str] = os.environ,
+    ) -> None:
         """Create the HandyConfigParser.
 
         `our_file` is True if this config file is specifically for coverage,
@@ -47,6 +51,7 @@ class HandyConfigParser(configparser.ConfigParser):
         """
 
         super().__init__(interpolation=None)
+        self.variables = variables
         self.section_prefixes = ["coverage:"]
         if our_file:
             self.section_prefixes.append("")
@@ -109,7 +114,7 @@ class HandyConfigParser(configparser.ConfigParser):
             raise ConfigError(f"No option {option!r} in section: {section!r}")
 
         v: str = super().get(real_section, option, *args, **kwargs)
-        v = substitute_variables(v, os.environ)
+        v = substitute_variables(v, self.variables)
         return v
 
     def getfile(self, section: str, option: str) -> str:
@@ -259,6 +264,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
 
         # Defaults for [html]
         self.extra_css: str | None = None
+        self.html_causes = True
         self.html_dir = "htmlcov"
         self.html_skip_covered: bool | None = None
         self.html_skip_empty: bool | None = None
@@ -331,14 +337,23 @@ class CoverageConfig(TConfigurable, TPluginConfig):
         coverage.py settings in it.
 
         """
+        abs_filename = os.path.abspath(filename)
+        # Give this file a value for COVERAGE_CONFIG_DIR without changing
+        # the environment inherited by subprocesses reading other files.
+        variables = collections.ChainMap(
+            os.environ,
+            {
+                "COVERAGE_CONFIG_DIR": os.path.dirname(abs_filename),
+            },
+        )
         _, ext = os.path.splitext(filename)
         cp: TConfigParser
         if ext == ".toml":
-            cp = TomlConfigParser(our_file)
+            cp = TomlConfigParser(our_file, variables)
         else:
-            cp = HandyConfigParser(our_file)
+            cp = HandyConfigParser(our_file, variables)
 
-        self.config_files_attempted.append(os.path.abspath(filename))
+        self.config_files_attempted.append(abs_filename)
 
         try:
             files_read = cp.read(filename)
@@ -396,7 +411,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
             used = any_set
 
         if used:
-            self.config_file = os.path.abspath(filename)
+            self.config_file = abs_filename
             with open(filename, "rb") as f:
                 self._config_contents = f.read()
 
@@ -472,6 +487,7 @@ class CoverageConfig(TConfigurable, TPluginConfig):
         #
         # [html]
         ("extra_css", "html:extra_css"),
+        ("html_causes", "html:causes", "boolean"),
         ("html_dir", "html:directory", "file"),
         ("html_skip_covered", "html:skip_covered", "boolean"),
         ("html_skip_empty", "html:skip_empty", "boolean"),

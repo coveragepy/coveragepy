@@ -14,9 +14,9 @@ distlib==0.4.5 \
     --hash=sha256:0e40821787eb8831fad1a5a240bc1492f4b206dac47b2f6307576109a6539020 \
     --hash=sha256:5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61
     # via virtualenv
-filelock==4.5.2 \
-    --hash=sha256:746171db62cdb82528ce0e20ba18bbc50b221cd46b65b124c78acca04fdae391 \
-    --hash=sha256:bd250d511fb69a67f480ede4ba2a92a88cfbf880157d4dd581bb116e5d79ff70
+filelock==4.6.1 \
+    --hash=sha256:0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091 \
+    --hash=sha256:b72b07931ad7e6033dd8c056d539727a97ada691de0b78cdc4c6cdc917fcc5c0
     # via
     #   python-discovery
     #   tox
@@ -28,9 +28,9 @@ packaging==26.4 \
     #   pyproject-api
     #   tox
     #   virtualenv
-platformdirs==4.14.10 \
-    --hash=sha256:07e98f10d92bf06a67da3ed7c0ddaf972b44d2325294e42e63bf7ac56eb98207 \
-    --hash=sha256:4c3da89ceb5c706064290a7c1e38bda618f8efeeecb10b738312a35ed6d9e2f0
+platformdirs==4.15.1 \
+    --hash=sha256:0240841bd188c9faa801d410c660650f3996f9e88c630ac94a3e7d9649f0b630 \
+    --hash=sha256:37a065fca59e22cfaa8774a1782e1583323c7675f6c2561f69a015d6669f6251
     # via
     #   tox
     #   virtualenv
@@ -38,13 +38,13 @@ pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
     # via tox
-pyproject-api==1.14.0 \
-    --hash=sha256:0e7e323dcb69cb06550bc67345deb4ff4fab7f044919cf57d116bd56e5bc2102 \
-    --hash=sha256:2693b0faf8606958786edf0599a6d36ffba8fb31bbf520e06e985f7c36e390b0
+pyproject-api==1.14.1 \
+    --hash=sha256:3541f587ecea88c9569766dd470e3456049208795a74b4b32454f72b186c9d98 \
+    --hash=sha256:dead4b9c575bffaa898c932c29ab9dd5ca90941d2d4afd0f5e22603ac9091d77
     # via tox
-python-discovery==1.9.12 \
-    --hash=sha256:097f976582fd19a46aa223d91a36f8b1778f5739724623d7df18bd4165cecd2b \
-    --hash=sha256:93619c779007782b254b76b3c1015707534eea8fc06e0a4a2ca9140c80671b4e
+python-discovery==1.9.14 \
+    --hash=sha256:371c2c51ee56565568e6fbd4e969284bac43229faedf22a1dfe307aa6cf2e52e \
+    --hash=sha256:fe8ef14fa0cf529ff55f3a97b3b7bb271b736195cc51446fb1ba293be46d0062
     # via
     #   tox
     #   virtualenv
@@ -52,15 +52,15 @@ tomli-w==1.2.0 \
     --hash=sha256:188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90 \
     --hash=sha256:2dd14fac5a47c27be9cd4c976af5a12d87fb1f0b4512f81d69cce3b35ae25021
     # via tox
-tox==4.68.3 \
-    --hash=sha256:24fa1118893967a80b54b6763f82de4c0447b80388eb80520d6f525d4f7518da \
-    --hash=sha256:b0fef7470a903aca0d09200676d05b326634ae2c00ee5f116499bfe195fc873c
+tox==4.69.1 \
+    --hash=sha256:06915b403ff4823a4e882f4e6d90cf1234215ad9d4a64439ee116a34785dfe8d \
+    --hash=sha256:0aa9cbc5418ec19d7e72fdfb17e0c3d752097c5c15d8cf7841b96733db9fb023
     # via
     #   -r requirements/tox.in
     #   tox-gh
-tox-gh==1.9.7 \
-    --hash=sha256:37423b5cf03e477d9bad5fd904731089774ece83a189f943942f3cebaacc5c76 \
-    --hash=sha256:c34b1f71e13ee75e228e1abe08b267ccd36d28385d6002a0876843902cef9dee
+tox-gh==1.9.9 \
+    --hash=sha256:8e54c461179045a44334bdcd3b5ecd689b35fea97667502f6a03e5d5390e5716 \
+    --hash=sha256:ae3d90e8af792d674b0678fab366b1e90a7cc665c930ea83f4fe1d12cda7d553
     # via -r requirements/tox.in
 typing-extensions==4.16.0 ; python_full_version < '3.13' \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
@@ -68,7 +68,7 @@ typing-extensions==4.16.0 ; python_full_version < '3.13' \
     # via
     #   tox
     #   tox-gh
-virtualenv==21.17.5 \
-    --hash=sha256:29b636fa839139eaf473a5cbb6ef4459af1ed8bb9b4b0be5dcc337f42a3073a6 \
-    --hash=sha256:b72bad7321b6ef64c933d54c6249b6f1b33b5e69739a70426046f01dcc102622
+virtualenv==21.18.1 \
+    --hash=sha256:a7bd065c3ac0c1d22f541065acfe4eb9ca047adac454d2585e8db0a77d4ce116 \
+    --hash=sha256:db604e21fd6dcdac97f0da4eb01b884f06d3845734cfbda90dbe2d59ad410cf7
     # via tox
