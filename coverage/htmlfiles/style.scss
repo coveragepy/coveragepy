@@ -100,14 +100,17 @@ $dark-context-bg-color:   #056;
 @mixin button-shape {
     font-family: inherit;
     font-size: inherit;
+    // When not selected, the border is `1px` and the margin is `1px .1em+1px`.
+    // That's so when selected (see .show_run), we can change the border to
+    // `2px` and the margin to `0 .1em` and nothing will move on the page.
     border: 1px solid;
+    margin: 1px calc(.1em + 1px);
     border-radius: .2em;
     background: $light-gray2;
     @include background-dark($dark-gray2);
     color: inherit;
     text-decoration: none;
     padding: .1em .5em;
-    margin: 1px calc(.1em + 1px);
     cursor: pointer;
     border-color: $light-gray3;
     @include border-color-dark($dark-gray3);
