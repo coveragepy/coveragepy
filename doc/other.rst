@@ -100,6 +100,11 @@ Helpers for seeing the results.
 
   __ https://pypi.org/project/diff-cover/
 
+* `CoverWhy`__ compares two coverage.py JSON reports and shows how changes in
+  covered lines and measured files affect the overall percentage.
+
+  __ https://github.com/shoubhitroy-create/coverwhy
+
 * `cuvner`__ offers alternate visualizations of coverage data, including ones
   for use in terminals.
 
