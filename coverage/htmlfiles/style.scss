@@ -422,7 +422,15 @@ header button {
 }
 
 #help_panel_state {
-    display: none;
+    // Keep the checkbox focusable, but show focus on the keyboard icon.
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+
+    &:focus-visible + label img {
+        outline: 2px dashed $focus-color;
+        outline-offset: 2px;
+    }
 }
 
 #help_panel {

@@ -158,7 +158,9 @@ header button.par.show_par { background: #ffa; border: 2px solid #bbbb00; margin
 
 #keyboard_icon { margin: 5px; }
 
-#help_panel_state { display: none; }
+#help_panel_state { position: absolute; opacity: 0; pointer-events: none; }
+
+#help_panel_state:focus-visible + label img { outline: 2px dashed #007acc; outline-offset: 2px; }
 
 #help_panel { top: 25px; right: 0; padding: .75em; border: 1px solid #883; color: #333; }
 
