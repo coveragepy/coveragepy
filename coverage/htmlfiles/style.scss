@@ -554,6 +554,10 @@ $border-indicator-width: .2em;
         }
 
         &.mis {
+            .n a::after {
+                content: "" / " missing";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $mis-color;
             }
@@ -586,6 +590,10 @@ $border-indicator-width: .2em;
         }
 
         &.run {
+            .n a::after {
+                content: "" / " covered";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $run-color;
             }
@@ -618,6 +626,10 @@ $border-indicator-width: .2em;
         }
 
         &.exc {
+            .n a::after {
+                content: "" / " excluded";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $exc-color;
             }
@@ -650,6 +662,10 @@ $border-indicator-width: .2em;
         }
 
         &.par {
+            .n a::after {
+                content: "" / " partial";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $par-color;
             }
