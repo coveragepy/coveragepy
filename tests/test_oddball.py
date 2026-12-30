@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import sys
+import zipfile
 
 import pytest
 
@@ -857,6 +858,58 @@ class ExecTest(CoverageTest):
         cov.save()
         files = self.get_measured_filenames(cov.get_data())
         assert "bug891.py" in files
+
+    @pytest.mark.parametrize("source", [None, ["."]])
+    def test_missing_non_python_file(self, source: list[str] | None) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2161
+        # Cython modules built for the Stable ABI add each traceback entry by
+        # running a bit of code named for the .pyx file, which isn't installed.
+        self.make_file(
+            "uses_cython.py",
+            """\
+            exec(compile("a = 1", "src/pkg/_ext.pyx", "exec"), {})
+            b = 2
+            """,
+        )
+        cov = coverage.Coverage(source=source)
+        self.start_import_stop(cov, "uses_cython")
+        assert self.get_measured_filenames(cov.get_data()).keys() == {"uses_cython.py"}
+        assert cov.report() == 100
+
+    @pytest.mark.parametrize(
+        "filename, exists",
+        [
+            ("template.html", True),
+            ("missing.py", False),
+            ("missing.pyw", False),
+            ("missing", False),
+        ],
+    )
+    def test_measured_exec_filenames(self, filename: str, exists: bool) -> None:
+        # Existing files are measured whatever their name. Missing files that
+        # could be Python are measured, so that reporting can complain.
+        if exists:
+            self.make_file(filename, "<h1>Hello!</h1>")
+        self.make_file("execer.py", f"""exec(compile("a = 1", {filename!r}, "exec"), {{}})""")
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "execer")
+        files = self.get_measured_filenames(cov.get_data())
+        assert files.keys() == {"execer.py", filename}
+
+    def test_measured_exec_filename_in_zip(self) -> None:
+        with zipfile.ZipFile("lib.zip", "w") as zf:
+            zf.writestr("template.html", "<h1>Hello!</h1>")
+        self.make_file(
+            "execer.py",
+            """\
+            for name in ["template.html", "missing.html"]:
+                exec(compile("a = 1", f"lib.zip/{name}", "exec"), {})
+            """,
+        )
+        cov = coverage.Coverage()
+        self.start_import_stop(cov, "execer")
+        files = self.get_measured_filenames(cov.get_data())
+        assert files.keys() == {"execer.py", "template.html"}
 
 
 class MockingProtectionTest(CoverageTest):
