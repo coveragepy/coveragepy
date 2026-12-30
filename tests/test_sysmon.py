@@ -61,7 +61,10 @@ class MultilineMapCacheTest(CoverageTest):
             map1 = tracer.get_multiline_map("multi.py")
             map2 = tracer.get_multiline_map("multi.py")
             other = tracer.get_multiline_map("other.py")
-        assert computer.call_count == 2
+        # Under metacoverage, the outer tracer can also call the patched function.
+        computed = [call.args[0] for call in computer.call_args_list]
+        assert computed.count("multi.py") == 1
+        assert computed.count("other.py") == 1
         assert map1 is map2
         assert map1 == MULTI_MAP
         assert other == {1: 1, 2: 1}
