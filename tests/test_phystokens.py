@@ -159,6 +159,47 @@ class PhysTokensTest(CoverageTest):
         assert tokens[7] == [("nam", "y"), ("ws", " "), ("op", "="), ("ws", " "), ("num", "3")]
 
     @pytest.mark.parametrize(
+        "source",
+        [
+            # The first line of the string ends like the token before it.
+            """\
+            options = {
+                "ciphers": "AES256:\\
+                            AES128",
+            }
+            x = 1
+            """,
+            """\
+            check(result, "Once a month has passed, \\
+                records may be set")
+            x = 1
+            """,
+            """\
+            query = "SELECT a FROM t WHERE b = \\
+                1"
+            x = 1
+            """,
+            # Some backslashes continue the line, and some are in the strings.
+            """\
+            a = \\
+                "b = \\
+                c" \\
+                "d" + \\
+                "+ \\
+                e"
+            x = 1
+            """,
+        ],
+    )
+    def test_backslash_in_string_like_previous_token(self, source: str) -> None:
+        # The backslash is part of the string, so it isn't also a continuation.
+        source = textwrap.dedent(source)
+        self.check_tokenization(source)
+        tokens = list(source_token_lines(source))
+        assert len(tokens) == source.count("\n")
+        assert tokens[-1] == [("nam", "x"), ("ws", " "), ("op", "="), ("ws", " "), ("num", "1")]
+
+    @pytest.mark.parametrize(
         "fname",
         [
             "stress_phystoken.tok",
