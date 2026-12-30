@@ -31,7 +31,8 @@ colored counts at the top of the file are buttons to turn on and off the
 highlighting.
 
 A number of keyboard shortcuts are available for navigating the report.
-Click the keyboard icon in the upper right to see the complete list.
+To see the complete list, click the keyboard icon in the upper right or
+press Tab to focus it and then press Space.
 
 .. [[[cog show_help("html") ]]]
 .. code::
