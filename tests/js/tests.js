@@ -191,6 +191,23 @@ QUnit.test("Jump from a line selected", function (assert) {
     selection_is(assert, [5,7]);
 });
 
+QUnit.test("Line numbers include coverage status as alternative text", function (assert) {
+    const cases = [
+        ["run", "covered"],
+        ["mis show_mis", "missing"],
+        ["exc show_exc", "excluded"],
+        ["par run show_par", "partial"],
+        ["pln", ""]
+    ];
+    build_fixture("w".repeat(cases.length));
+    cases.forEach(([classes, status], i) => {
+        const link = document.getElementById(`t${i + 1}`);
+        link.closest("p").className = classes;
+        const content = getComputedStyle(link, "::after").content;
+        assert.equal(content, status ? `"" / " ${status}"` : "none", classes);
+    });
+});
+
 // Tests of select_line_or_chunk.
 
 [
