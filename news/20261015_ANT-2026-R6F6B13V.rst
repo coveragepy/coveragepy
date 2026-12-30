@@ -1,0 +1,5 @@
+- Fix: the HTML report used the names of its pages as links without URL-quoting
+  them.  A source file named like ``javascript:something.py`` produced links
+  (and ``[`` and ``]`` keyboard shortcuts) that would run script, and names
+  containing ``?``, ``#`` or ``%`` produced broken links.  Now the links are
+  properly quoted.

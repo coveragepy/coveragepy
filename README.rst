@@ -7,11 +7,11 @@ Coverage.py
 
 Code coverage measurement for Python.
 
-.. image:: https://raw.githubusercontent.com/coveragepy/coveragepy/main/doc/media/trans-rights.svg
+.. image:: doc/media/trans-rights.svg
     :target: https://transequality.org
     :alt: Trans rights are human rights
 
-.. image:: https://raw.githubusercontent.com/coveragepy/coveragepy/main/doc/media/stand-with-ukraine.svg
+.. image:: doc/media/stand-with-ukraine.svg
     :target: https://vshymanskyy.github.io/StandWithUkraine
     :alt: Stand with Ukraine
 
@@ -120,5 +120,5 @@ Licensed under the `Apache 2.0 License`_.  For details, see `NOTICE.txt`_.
     :target: https://hachyderm.io/@coveragepy
     :alt: coveragepy on Mastodon
 .. |sponsor| image:: https://img.shields.io/badge/%E2%9D%A4-Sponsor%20me-brightgreen?style=flat&logo=GitHub
-    :target: https://github.com/sponsors/nedbat
+    :target: https://github.com/sponsors/coveragepy
     :alt: Sponsor me on GitHub

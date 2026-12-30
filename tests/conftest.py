@@ -54,16 +54,6 @@ def set_warnings() -> None:
     # so it has to match the beginning of the message.  Add ".*" to make it
     # match something in the middle of the message.
 
-    # Don't warn about unclosed SQLite connections.
-    # We don't close ":memory:" databases because we don't have a way to connect
-    # to them more than once if we close them.  In real coverage.py uses, there
-    # are only a couple of them, but our test suite makes many and we get warned
-    # about them all.
-    # Python3.13 added this warning, but the behavior has been the same all along,
-    # without any reported problems, so just quiet the warning.
-    # https://github.com/python/cpython/issues/105539
-    warnings.filterwarnings("ignore", r"unclosed database", category=ResourceWarning)
-
     # We have a test that has a return in a finally: test_bug_1891.
     warnings.filterwarnings("ignore", "'return' in a 'finally' block", category=SyntaxWarning)
 
