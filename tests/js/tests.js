@@ -184,11 +184,47 @@ QUnit.test("No first chunk to select", function (assert) {
 
 QUnit.module("Miscellaneous");
 
+QUnit.test("Keyboard help can take focus and respond to its shortcut", function (assert) {
+    function pressQuestionMark() {
+        document.activeElement.dispatchEvent(new KeyboardEvent("keypress", {key: "?", bubbles: true}));
+    }
+
+    const toggle = document.getElementById("help_panel_state");
+    const panel = document.getElementById("help_panel");
+    toggle.focus();
+    assert.strictEqual(document.activeElement, toggle, "The help checkbox can take focus");
+    toggle.click();
+    assert.ok(panel.getClientRects().length, "Activating the checkbox opens help");
+    pressQuestionMark();
+    assert.notOk(panel.getClientRects().length, "The shortcut closes help");
+
+    document.getElementById("filter").focus();
+    pressQuestionMark();
+    assert.notOk(toggle.checked, "Typing in the filter leaves help closed");
+});
+
 QUnit.test("Jump from a line selected", function (assert) {
     build_fixture("rrwwrr");
     coverage.set_sel(3);
     coverage.to_next_chunk();
     selection_is(assert, [5,7]);
+});
+
+QUnit.test("Line numbers include coverage status as alternative text", function (assert) {
+    const cases = [
+        ["run", "covered"],
+        ["mis show_mis", "missing"],
+        ["exc show_exc", "excluded"],
+        ["par run show_par", "partial"],
+        ["pln", ""]
+    ];
+    build_fixture("w".repeat(cases.length));
+    cases.forEach(([classes, status], i) => {
+        const link = document.getElementById(`t${i + 1}`);
+        link.closest("p").className = classes;
+        const content = getComputedStyle(link, "::after").content;
+        assert.equal(content, status ? `"" / " ${status}"` : "none", classes);
+    });
 });
 
 // Tests of select_line_or_chunk.

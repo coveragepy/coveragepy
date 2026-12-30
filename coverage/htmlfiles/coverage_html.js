@@ -113,7 +113,7 @@ function sortColumn(th) {
 coverage.assign_shortkeys = function () {
     document.querySelectorAll("[data-shortcut]").forEach(element => {
         document.addEventListener("keypress", event => {
-            if (event.target.tagName.toLowerCase() === "input") {
+            if (event.target.matches("input:not(#help_panel_state)")) {
                 return; // ignore keypress from search filter
             }
             if (event.key === element.dataset.shortcut) {

@@ -138,8 +138,21 @@ filterwarnings = [
     # so it has to match the beginning of the message.  Add ".*" to make it
     # match something in the middle of the message.
 
-    ## Pytest warns if it can't collect things that seem to be tests. This should be an error.
-    "error::pytest.PytestCollectionWarning",
+    # Any warning should be an error, so we don't overlook noise being added to
+    # the test runs.
+    "error",
+
+    # Don't warn about unclosed SQLite connections.
+    # We don't close ":memory:" databases because we don't have a way to connect
+    # to them more than once if we close them.  In real coverage.py uses, there
+    # are only a couple of them, but our test suite makes many and we get warned
+    # about them all.
+    # Python3.13 added this warning, but the behavior has been the same all along,
+    # without any reported problems, so just quiet the warning.
+    # https://github.com/python/cpython/issues/105539
+    # This has to be here instead of in a fixture: garbage collection can happen
+    # between tests, when fixtures aren't in effect.
+    "ignore:unclosed database:ResourceWarning",
 ]
 
 verbosity_assertions = 5

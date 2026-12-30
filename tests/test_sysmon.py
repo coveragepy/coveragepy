@@ -5,12 +5,15 @@
 
 from __future__ import annotations
 
+import gc
+import weakref
 from unittest import mock
 
 import pytest
 
-from coverage import env
+from coverage import Coverage, env
 from coverage.sysmon import SysMonitor, compute_multiline_map
+from tests import testenv
 from tests.coveragetest import CoverageTest
 
 MULTI_PY = "x = (\n    1 +\n    2\n)\ny = 5\n"
@@ -58,7 +61,10 @@ class MultilineMapCacheTest(CoverageTest):
             map1 = tracer.get_multiline_map("multi.py")
             map2 = tracer.get_multiline_map("multi.py")
             other = tracer.get_multiline_map("other.py")
-        assert computer.call_count == 2
+        # Under metacoverage, the outer tracer can also call the patched function.
+        computed = [call.args[0] for call in computer.call_args_list]
+        assert computed.count("multi.py") == 1
+        assert computed.count("other.py") == 1
         assert map1 is map2
         assert map1 == MULTI_MAP
         assert other == {1: 1, 2: 1}
@@ -152,3 +158,24 @@ class SignalHandlerTest(CoverageTest):
         )
         out = self.run_command(f"python prog.py {raise_in}")
         assert out == "[2, 5]\n"
+
+
+@pytest.mark.skipif(not testenv.SYS_MON, reason="Requires the sysmon core")
+@pytest.mark.parametrize(
+    "filename, retained",
+    [
+        ("<not-traced>", False),
+        ("traced_file.py", True),
+    ],
+)
+def test_only_traced_code_is_retained(filename: str, retained: bool) -> None:
+    # https://github.com/coveragepy/coveragepy/issues/2421
+    code = compile("x = 1", filename, "exec")
+    code_ref = weakref.ref(code)
+    cov = Coverage(data_file=None)
+    with cov.collect():
+        exec(code, {})
+    del code
+    gc.collect()
+    # File names starting with "<" aren't traced, so the code object isn't kept.
+    assert (code_ref() is not None) == retained

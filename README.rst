@@ -7,7 +7,11 @@ Coverage.py
 
 Code coverage measurement for Python.
 
-.. image:: https://raw.githubusercontent.com/vshymanskyy/StandWithUkraine/main/banner2-direct.svg
+.. image:: doc/media/trans-rights.svg
+    :target: https://transequality.org
+    :alt: Trans rights are human rights
+
+.. image:: doc/media/stand-with-ukraine.svg
     :target: https://vshymanskyy.github.io/StandWithUkraine
     :alt: Stand with Ukraine
 
@@ -25,7 +29,7 @@ Coverage.py runs on these versions of Python:
 
 .. PYVERSIONS
 
-* Python 3.11 through 3.16.0a2, including free-threading.
+* Python 3.11 through 3.16.0a3, including free-threading.
 * PyPy3 version 3.11.
 
 Documentation is on `Read the Docs`_.  Code repository and issue tracker are on
@@ -116,5 +120,5 @@ Licensed under the `Apache 2.0 License`_.  For details, see `NOTICE.txt`_.
     :target: https://hachyderm.io/@coveragepy
     :alt: coveragepy on Mastodon
 .. |sponsor| image:: https://img.shields.io/badge/%E2%9D%A4-Sponsor%20me-brightgreen?style=flat&logo=GitHub
-    :target: https://github.com/sponsors/nedbat
+    :target: https://github.com/sponsors/coveragepy
     :alt: Sponsor me on GitHub

@@ -65,9 +65,18 @@
         </form>
 
         <h2>
-            {% for ibtn in index_buttons %}
-                <a class="button{% if ibtn.current %} current{% endif %}"{% if ibtn.url %} href="{{ ibtn.url }}"{% endif %}>{{ ibtn.label }}</a>{#-#}
-            {% endfor %}
+            <span class="buttons">
+                {% for ibtn in index_buttons %}
+                    <a{% if ibtn.current %} class="current"{% endif %}{% if ibtn.url %} href="{{ ibtn.url|escape }}"{% endif %}>{{ ibtn.label|escape }}</a>
+                {% endfor %}
+            </span>
+            {% if causes %}
+                <span class="causes">
+                    {% for cause in causes %}
+                        <a href="{{ cause.url|escape }}" target="_blank"><img src="{{ cause.image|escape }}" alt="{{ cause.text|escape }}"></a>
+                    {% endfor %}
+                </span>
+            {% endif %}
         </h2>
 
         <p class="text">
@@ -98,7 +107,7 @@
             <tr class="tablehead" title="Click to sort">
                 <th id="file" class="name" aria-sort="none" data-shortcut="f">File<span class="arrows"></span></th>
                 {% if region_noun %}
-                <th id="region" class="name" aria-sort="none" data-default-sort-order="ascending" data-shortcut="n">{{ region_noun }}<span class="arrows"></span></th>
+                <th id="region" class="name" aria-sort="none" data-default-sort-order="ascending" data-shortcut="n">{{ region_noun|escape }}<span class="arrows"></span></th>
                 {% endif %}
                 <th class="spacer">&nbsp;</th>
                 {% if has_arcs %}
@@ -172,10 +181,10 @@
     </p>
 
     {% if skipped_covered_msg %}
-        <p>{{ skipped_covered_msg }}</p>
+        <p>{{ skipped_covered_msg|escape }}</p>
     {% endif %}
     {% if skipped_empty_msg %}
-        <p>{{ skipped_empty_msg }}</p>
+        <p>{{ skipped_empty_msg|escape }}</p>
     {% endif %}
 </main>
 
