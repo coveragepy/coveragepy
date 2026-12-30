@@ -875,6 +875,10 @@ class ExecTest(CoverageTest):
         self.start_import_stop(cov, "uses_cython")
         assert self.get_measured_filenames(cov.get_data()).keys() == {"uses_cython.py"}
         assert cov.report() == 100
+        # Ask directly also, since metacov can't see code run by the tracer.
+        disp = cov._should_trace("src/pkg/_ext.pyx", sys._getframe())
+        assert not disp.trace
+        assert disp.reason == "file doesn't exist and isn't named like Python"
 
     @pytest.mark.parametrize(
         "filename, exists",
