@@ -99,9 +99,13 @@ def source_token_lines(source: str) -> TSourceTokenLines:
     Each pair has a token class, and the token text.
 
     If you concatenate all the token texts, and then join them with newlines,
-    you should have your original `source` back, with two differences:
-    trailing white space is not preserved, and a final line with no newline
-    is indistinguishable from a final line with a newline.
+    you should have your original `source` back, with some white space
+    differences:
+
+    - Tabs are expanded to eight-column increments,
+    - Line-ends are NL-only,
+    - Trailing white space is lost, and
+    - A final line with no newline is the same as a final line with a newline.
 
     """
 

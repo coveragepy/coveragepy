@@ -10,6 +10,7 @@ import re
 import sys
 import textwrap
 import warnings
+from pathlib import Path
 
 import pytest
 
@@ -17,6 +18,7 @@ from coverage import env
 from coverage.phystokens import source_encoding, source_token_lines
 from coverage.python import get_python_source
 from tests.coveragetest import TESTS_DIR, CoverageTest
+from tests.helpers import all_our_source_files
 
 # A simple program and its token stream.
 SIMPLE = """\
@@ -75,9 +77,9 @@ class PhysTokensTest(CoverageTest):
             text = "".join(t for _, t in line)
             tokenized += text + "\n"
         # source_token_lines doesn't preserve trailing spaces, so trim all that
-        # before comparing.
+        # before comparing. It also expands tabs.
         source = source.replace("\r\n", "\n")
-        source = re.sub(r"(?m)[ \t]+$", "", source)
+        source = re.sub(r"(?m)[ \t]+$", "", source).expandtabs(8)
         tokenized = re.sub(r"(?m)[ \t]+$", "", tokenized)
         assert source == tokenized
 
@@ -100,10 +102,14 @@ class PhysTokensTest(CoverageTest):
     def test_bug_822(self) -> None:
         self.check_tokenization(BUG_822)
 
-    def test_tokenize_real_file(self) -> None:
-        # Check the tokenization of a real file (large, btw).
-        real_file = os.path.join(TESTS_DIR, "test_coverage.py")
-        self.check_file_tokenization(real_file)
+    def test_tokenize_all_our_files(self) -> None:
+        bad = []
+        for fname, source in all_our_source_files():
+            try:
+                self.check_tokenization(source)
+            except AssertionError:  # pragma: only failure
+                bad.append(str(fname.relative_to(Path.cwd())))
+        assert bad == []
 
     def test_1828(self) -> None:
         # https://github.com/coveragepy/coveragepy/pull/1828
