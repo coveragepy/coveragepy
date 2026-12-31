@@ -1,8 +1,9 @@
 # Licensed under the Apache License: http://www.apache.org/licenses/LICENSE-2.0
 # For details: https://github.com/coveragepy/coveragepy/blob/main/NOTICE.txt
 
-# pylint: disable=missing-module-docstring
 # pragma: exclude file from coverage
+
+# pylint: disable=missing-module-docstring
 # This will become the .pth file for subprocesses.
 
 import os

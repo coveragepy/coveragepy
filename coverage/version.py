@@ -4,6 +4,8 @@
 """The version and URL for coverage.py"""
 # This file is exec'ed in setup.py, don't import anything!
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 # version_info: same semantics as sys.version_info.

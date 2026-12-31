@@ -3,9 +3,9 @@
 
 """Raw data collector for coverage.py."""
 
-from __future__ import annotations
-
 # pragma: exclude file from coverage
+
+from __future__ import annotations
 
 import atexit
 import dis
