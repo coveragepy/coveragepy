@@ -1,0 +1,12 @@
+..
+..  Write an entry for CHANGES.rst. Include a prefix like "Fix:" or "Perf:".
+..  When linking to an issue, use syntax like:
+..
+..      - Fix: we used to be bad. This is now fixed, closing `issue 1234`_.
+..
+..      .. _issue 1234: https://github.com/coveragepy/coveragepy/issues/1234
+..
+
+- Performance: the memory improvement for sysmon's branch coverage map from
+  byte offsets to lines from 7.18.1 has been improved again. It now takes half
+  the memory it did in 7.18.1.

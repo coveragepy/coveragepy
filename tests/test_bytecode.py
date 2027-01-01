@@ -87,7 +87,13 @@ def test_byte_to_line() -> None:
 
 def test_byte_to_line_no_line() -> None:
     # Some code units have no line number.
-    code = compile("try:\n    a = 1\nfinally:\n    b = 2\n", "<string>", "exec")
+    source = dedent("""\
+        try:
+            a = 2
+        finally:
+            b = 4
+        """)
+    code = compile(source, "<string>", "exec")
     assert any(lineno is None for _, _, lineno in code.co_lines())
     byte_to_line = ByteToLine(code)
     for start, end, lineno in code.co_lines():

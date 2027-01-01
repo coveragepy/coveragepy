@@ -2180,7 +2180,7 @@ class MiscArcTest(CoverageTest):
             branchz_missing="",
         )
 
-    @pytest.mark.parametrize("n", [10, 50, 100, 500, 1000, 2000, 10000])
+    @pytest.mark.parametrize("n", [10, 50, 100, 500, 1_000, 2_000, 10_000])
     def test_pathologically_long_code_object(self, n: int) -> None:
         # https://github.com/coveragepy/coveragepy/issues/359
         # Long code objects sometimes cause problems. Originally, it was
