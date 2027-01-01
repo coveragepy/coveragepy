@@ -87,7 +87,11 @@ class ByteToLine:
     def __init__(self, code: CodeType) -> None:
         # co_lines() ranges start at 0 and follow each other with no gaps, so
         # the code unit at offset N is at index N // 2.
-        self.lines = array.array("i")
+        top_line = max(lno for _, _, lno in code.co_lines() if lno is not None)
+        for type_code, bits in [("b", 7), ("h", 15), ("i", 31), ("l", 63)]:
+            if top_line < 2**bits:
+                break
+        self.lines = array.array(type_code)
         for start, end, lineno in code.co_lines():
             # -1 marks a code unit with no line number.
             self.lines.extend([-1 if lineno is None else lineno] * ((end - start) // 2))
