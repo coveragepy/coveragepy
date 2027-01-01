@@ -4,9 +4,9 @@ distlib==0.4.5 \
     --hash=sha256:0e40821787eb8831fad1a5a240bc1492f4b206dac47b2f6307576109a6539020 \
     --hash=sha256:5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61
     # via virtualenv
-filelock==4.6.1 \
-    --hash=sha256:0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091 \
-    --hash=sha256:b72b07931ad7e6033dd8c056d539727a97ada691de0b78cdc4c6cdc917fcc5c0
+filelock==4.7.0 \
+    --hash=sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b \
+    --hash=sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076
     # via
     #   python-discovery
     #   virtualenv
@@ -18,19 +18,19 @@ pip==26.3.1 \
     --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb \
     --hash=sha256:ee241985dd691cdaad474d27452e5014a546fb24b174c8b6419f8b77792c6a79
     # via -r requirements/pip.in
-platformdirs==4.15.1 \
-    --hash=sha256:0240841bd188c9faa801d410c660650f3996f9e88c630ac94a3e7d9649f0b630 \
-    --hash=sha256:37a065fca59e22cfaa8774a1782e1583323c7675f6c2561f69a015d6669f6251
+platformdirs==4.16.0 \
+    --hash=sha256:95b650a05a7ff99a7b1dc618e19ae3fd4711431d0bd42fef3ece7d4014b6a2ef \
+    --hash=sha256:b1e850499b77dd0c1d949a34c72f54efa964c59e66eb94bcc9ea05ceeb33dc18
     # via virtualenv
-python-discovery==1.9.14 \
-    --hash=sha256:371c2c51ee56565568e6fbd4e969284bac43229faedf22a1dfe307aa6cf2e52e \
-    --hash=sha256:fe8ef14fa0cf529ff55f3a97b3b7bb271b736195cc51446fb1ba293be46d0062
+python-discovery==1.9.15 \
+    --hash=sha256:00d778df9a6305af0e7dbbe86a5c383f9e6e7480e847b4d7fa0b7675f4c4a63f \
+    --hash=sha256:8d15f34d9132be6d6c9aa3293f46a793341172c5f12aeefd591daa3adcc61d12
     # via virtualenv
 setuptools==84.2.1 \
     --hash=sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc \
     --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
     # via -r requirements/pip.in
-virtualenv==21.18.1 \
-    --hash=sha256:a7bd065c3ac0c1d22f541065acfe4eb9ca047adac454d2585e8db0a77d4ce116 \
-    --hash=sha256:db604e21fd6dcdac97f0da4eb01b884f06d3845734cfbda90dbe2d59ad410cf7
+virtualenv==21.19.0 \
+    --hash=sha256:123b198e16bd4700b02c01513d1c3c4e97fb0efb19cdb76c434bb1a3585e9d05 \
+    --hash=sha256:184ab6a8b4653ad148ab9bedab2c8b5c79c83736b3a7ece1d5c629780cccbb5b
     # via -r requirements/pip.in
