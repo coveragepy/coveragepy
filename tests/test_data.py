@@ -12,6 +12,7 @@ import os.path
 import re
 import sqlite3
 import threading
+import weakref
 from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Any, TypeVar
 from unittest import mock
@@ -26,7 +27,7 @@ from coverage.data import (
     combine_parallel_data,
     line_counts,
 )
-from coverage.exceptions import ConfigError, DataError, NoDataError
+from coverage.exceptions import ConfigError, CoverageWarning, DataError, NoDataError
 from coverage.files import PathAliases, canonical_filename
 from coverage.misc import first
 from coverage.sqldata import good_filename_match
@@ -1313,6 +1314,57 @@ class CoverageDataFilesTest(CoverageTest):
         self.assert_doesnt_exist(".coverage.1")
         self.assert_exists(".coverage.2.Hdeadbeefh")
 
+    def test_data_file_combined_while_in_use(self) -> None:
+        # Another process can combine our file before we are done with it.
+        # https://github.com/coveragepy/coveragepy/issues/1303
+        warn = mock.Mock()
+        covdata = DebugCoverageData(suffix=True, warn=warn)
+        covdata.set_context("one")
+        covdata.add_lines(LINES_1)
+        combine_parallel_data(DebugCoverageData())
+        self.assert_doesnt_exist(covdata.data_filename())
+
+        covdata.set_context("two")
+        covdata.add_lines({"c.py": [17]})
+        covdata.add_lines({"b.py": [4]})
+        assert len(warn.mock_calls) == 1
+        assert "was empty when reopened" in warn.mock_calls[0].args[0]
+        covdata.write()
+
+        covdata2 = DebugCoverageData(covdata.data_filename())
+        covdata2.read()
+        assert_line_counts(covdata2, {"b.py": 1, "c.py": 1})
+        assert covdata2.contexts_by_lineno("b.py") == {4: ["two"]}
+        assert covdata2.contexts_by_lineno("c.py") == {17: ["two"]}
+
+        combined = DebugCoverageData()
+        combined.read()
+        combine_parallel_data(combined)
+        assert_line_counts(combined, {"a.py": 2, "b.py": 2, "c.py": 1})
+
+    def test_data_file_erased_while_in_use(self) -> None:
+        # The warning can be made into an error, but the new file is still good.
+        warn = mock.Mock(side_effect=CoverageWarning("lost"))
+        covdata = DebugCoverageData(warn=warn)
+        covdata.add_arcs(ARCS_3)
+        DebugCoverageData().erase()
+
+        with pytest.raises(CoverageWarning, match="lost"):
+            covdata.add_arcs(ARCS_4)
+        covdata.add_arcs(ARCS_3)
+
+        covdata2 = DebugCoverageData()
+        covdata2.read()
+        assert_arcs3_data(covdata2)
+
+    def test_data_file_erased_without_warn(self) -> None:
+        # CoverageData can be used without a warning function.
+        covdata = DebugCoverageData()
+        covdata.add_lines(LINES_1)
+        DebugCoverageData().erase()
+        covdata.add_lines({"c.py": [17]})
+        assert_line_counts(covdata, {"c.py": 1})
+
     def test_reading_missing_read_only_file(self) -> None:
         covdata = DebugCoverageData("nope", read_only=True)
         msg = r"Couldn't use data file '.*nope': it doesn't exist"
@@ -1554,6 +1606,20 @@ class NoDiskTest(CoverageTest):
         b = CoverageData(no_disk=True)
         b.update(a)
         assert b.measured_files() == {"foo.py"}
+
+    @pytest.mark.skipif(not env.CPYTHON, reason="Only CPython frees objects right away")
+    def test_freed_without_gc(self) -> None:
+        # We don't close in-memory connections, so they have to go away with the
+        # data object, not at some later garbage collection.
+        covdata = CoverageData(no_disk=True)
+        covdata.add_lines({"foo.py": [10, 20, 30]})
+        ref = weakref.ref(covdata)
+        gc.disable()
+        try:
+            del covdata
+            assert ref() is None
+        finally:
+            gc.enable()
 
     @pytest.mark.flaky
     def test_erase_doesnt_leak_memory(self) -> None:

@@ -333,6 +333,7 @@ class CoverageData:
             self._debug,
             no_disk=self._no_disk,
             read_only=self._read_only,
+            on_reconnect=None if self._read_only else self._check_still_there,
         )
         self._read_db()
 
@@ -370,9 +371,30 @@ class CoverageData:
                 for file_id, path in cur:
                     self._file_map[path] = file_id
 
+    def _check_still_there(self, db: SqliteDb) -> None:
+        """Start the data file over if it was removed since we last used it.
+
+        If another process combined or erased our file, SQLite has just made a
+        new empty one in its place.
+        """
+        with self._lock:
+            if db.execute_one("pragma schema_version") != (0,):
+                return
+            self._init_db(db)
+            # Finish the new file first: warnings can be turned into errors.
+            assert db.con is not None
+            db.con.commit()
+        if self._warn:
+            self._warn(
+                f"Data file {self._filename!r} was empty when reopened, some data may be missing",
+                slug="data-file-lost",
+                once=True,
+            )
+
     def _init_db(self, db: SqliteDb) -> None:
         """Write the initial contents of the database."""
         self._debug_dataio("Initing data file", self._filename)
+        self._file_map = {}
         db.executescript(SCHEMA)
         db.execute_void("INSERT INTO coverage_schema (version) VALUES (?)", (SCHEMA_VERSION,))
 
@@ -391,6 +413,8 @@ class CoverageData:
                     ("when", datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
                 ]
             )
+        if self._has_arcs or self._has_lines:
+            meta_data.append(("has_arcs", str(int(self._has_arcs))))
         db.executemany_void("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", meta_data)
 
     def _reap_dead_thread_dbs(self) -> None:

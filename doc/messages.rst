@@ -194,6 +194,17 @@ Dynamic contexts aren't supported with core=sysmon; context data may be incomple
   dynamic context. Those two features are incompatible. Context data will be
   lost. Change your configuration to use the ctrace core.
 
+.. _warning_data_file_lost:
+
+Data file XXX was empty when reopened, some data may be missing (data-file-lost)
+  Coverage.py had already used this data file, but found it empty when it went
+  back to it.  Usually another process has combined or erased the data files in
+  the same directory while this one was still running.  Data collected before
+  then might have been combined by the other process, or might be lost.
+
+  If you run test suites in parallel, give each one its own data file name.
+  See :ref:`cmd_combine` for details.
+
 
 Disabling warnings
 ------------------
