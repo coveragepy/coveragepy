@@ -237,6 +237,65 @@ class SimpleArcTest(CoverageTest):
         )
         assert self.stdout() == "Done\n"
 
+    def test_bug_1505(self) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/1505
+        # An uncovered branch on an outer `if` must still be reported when the
+        # taken branch enters an excluded (`# pragma: no cover`) inner block.
+        self.check_coverage(
+            """\
+            def f():
+                return True
+
+            def g():
+                return False
+
+            if f():
+                if g():  # pragma: no cover
+                    print("never")
+                print("1")
+            """,
+            lines=[1, 2, 4, 5, 7, 10],
+            missing="",
+            branchz="78 7. 89 8A",
+            branchz_missing="7.",
+        )
+        assert self.stdout() == "1\n"
+
+    def test_bug_1505_else_excluded_only(self) -> None:
+        self.check_coverage(
+            """\
+            foo = False
+            if foo:
+                x = 1
+            else:  # pragma: no cover
+                x = 2
+            assert x == 2
+            """,
+            lines=[1, 2, 3, 6],
+            missing="3",
+            branchz="23 25",
+            branchz_missing="23",
+        )
+
+    def test_bug_1505_outer_and_inner_excluded_taken(self) -> None:
+        self.check_coverage(
+            """\
+            def run(x):
+                if x:
+                    if x > 0:  # pragma: no cover
+                        return 1
+                    return x
+                return 0
+
+            assert run(1) == 1
+            assert run(0) == 0
+            """,
+            lines=[1, 2, 5, 6, 8, 9],
+            missing="5",
+            branchz="23 26 34 35",
+            branchz_missing="",
+        )
+
     def test_bug_2167(self) -> None:
         # A one-line class body followed by another statement was reported as
         # missing the fall-through branch ("line 1 didn't jump to line 4") with
