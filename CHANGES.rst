@@ -28,6 +28,65 @@ See ``news/*.rst`` files for upcoming changelog fragments.
 
 .. scriv-insert-here
 
+.. _changelog-7.18.1:
+
+Version 7.18.1 — 2026-12-26
+---------------------------
+
+- Fix: with only empty files to report, the HTML, JSON, LCOV, and XML reports
+  showed 100% but ``--fail-under`` treated the total as 0% and failed. The text
+  report was fixed for this in `issue 1470`_. Now the others are too.
+
+- Fix: with the sysmon core and branch measurement on Python 3.14 and later,
+  the line after a failed ``assert`` could be reported as executed even though
+  it never ran. The same happened after a ``raise`` on the same line as its
+  ``if``, and after a ``raise`` with a condition in its expression. Those lines
+  are now correctly reported as missing (`pull 2426`_).
+
+- Fixes for the HTML report:
+
+  - The HTML report dropped lines with only a backslash continuation, so the
+    lines after them were shown with the wrong line numbers and coverage marks.
+
+  - The HTML report showed the braces of ``\N{...}`` escapes in f-strings
+    doubled.  In t-strings, doubled braces were shown as a brace and a space,
+    and a backslash continuation added an extra line, misaligning the rest of
+    the file.
+
+- Fixes to annotated source files:
+
+  - Annotated source files now honor the report context filter, so lines
+    executed only in excluded contexts are marked missing.
+
+  - Annotated source files now mark excluded ``else:`` lines with ``-``
+    instead of ``>`` or ``!``.
+
+- Fix: generating a report now restores the previous data query context, so a
+  report's context filter no longer affects subsequent analysis through the
+  API.
+
+- Fix: with the sysmon core, a Python signal handler in measured code could
+  deadlock the process if the signal arrived while coverage.py was starting or
+  stopping measurement. This is now fixed, closing `issue 2437`_.
+
+- Fix: the help for a single command, like ``python -m coverage report
+  --help``, showed ``__main__.py`` as the program name instead of
+  ``coverage``. This is now fixed.
+
+- Performance: with branch coverage, the sysmon core now uses about a tenth of
+  the memory it used to map each measured code object's byte code offsets to
+  line numbers. In a large test suite that map held hundreds of megabytes per
+  process. Closes `issue 2463`_.
+
+- Removed mentions of Tidelift, since the service is shutting down.
+
+- Added a trans rights banner to the README.
+
+.. _pull 2426: https://github.com/coveragepy/coveragepy/pull/2426
+.. _issue 2437: https://github.com/coveragepy/coveragepy/issues/2437
+.. _issue 2463: https://github.com/coveragepy/coveragepy/issues/2463
+
+
 .. _changelog-7.18.0:
 
 Version 7.18.0 — 2026-11-29
@@ -82,7 +141,7 @@ Version 7.18.0 — 2026-11-29
 
 .. _issue 867: https://github.com/coveragepy/coveragepy/issues/867
 .. _issue 920: https://github.com/coveragepy/coveragepy/issues/920
-.. _issue 1291: https://github.com/nedbat/coveragepy/issues/1291
+.. _issue 1291: https://github.com/coveragepy/coveragepy/issues/1291
 .. _issue 2372: https://github.com/coveragepy/coveragepy/issues/2372
 .. _issue 2385: https://github.com/coveragepy/coveragepy/issues/2385
 .. _issue 2394: https://github.com/coveragepy/coveragepy/issues/2394
@@ -1119,7 +1178,7 @@ Version 7.10.0 — 2025-07-24
 
 - Two new exclusion patterns are part of the defaults: ``...`` is automatically
   excluded as a line and ``if TYPE_CHECKING:`` is excluded as a branch.  Closes
-  `issue 831`_.
+  `issue 831`_ and `issue 970`_.
 
 - A new command-line option: ``--save-signal=USR1`` specifies a signal that
   coverage.py will listen for.  When the signal is sent, the coverage data will
@@ -1150,6 +1209,7 @@ Version 7.10.0 — 2025-07-24
 .. _issue 378: https://github.com/coveragepy/coveragepy/issues/378
 .. _issue 689: https://github.com/coveragepy/coveragepy/issues/689
 .. _issue 831: https://github.com/coveragepy/coveragepy/issues/831
+.. _issue 970: https://github.com/coveragepy/coveragepy/issues/970
 .. _issue 1308: https://github.com/coveragepy/coveragepy/issues/1308
 .. _issue 1673: https://github.com/coveragepy/coveragepy/issues/1673
 .. _issue 1845: https://github.com/coveragepy/coveragepy/issues/1845
@@ -1521,12 +1581,15 @@ Version 7.6.0 — 2024-07-11
 --------------------------
 
 - Exclusion patterns can now be multi-line, thanks to `Daniel Diniz <pull
-  1807_>`_.  This enables many interesting exclusion use-cases, including those
-  requested in issues `118 <issue 118_>`_ (entire files), `996
-  <issue 996_>`_ (multiple lines only when appearing together), `1741
-  <issue 1741_>`_ (remainder of a function), and `1803 <issue 1803_>`_
-  (arbitrary sequence of marked lines).  See the :ref:`multi_line_exclude`
-  section of the docs for more details and examples.
+  1807_>`_.  This enables many interesting exclusion use-cases, such as:
+
+  - excluding entire files (`issue 118`_);
+  - excluding multiple lines only when appearing together (`issue 996`_);
+  - excluding the remainder of a function (`issue 1741`_);
+  - excluding an arbitrary sequence of marked lines (`issue 1803`_).
+
+  See the :ref:`multi_line_exclude` section of the docs for more details and
+  examples.
 
 - The JSON report now includes per-function and per-class coverage information.
   Thanks to `Daniel Diniz <pull 1809_>`_ for getting the work started. This

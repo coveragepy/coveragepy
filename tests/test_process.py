@@ -1440,12 +1440,13 @@ class FailUnderNoFilesTest(CoverageTest):
 class FailUnderEmptyFilesTest(CoverageTest):
     """Test that empty files produce the proper fail_under exit status."""
 
-    def test_report(self) -> None:
+    @pytest.mark.parametrize("cmd", ["report", "html", "json", "lcov", "xml"])
+    def test_report(self, cmd: str) -> None:
         self.make_file(".coveragerc", "[report]\nfail_under = 99\n")
         self.make_file("empty.py", "")
         st, _ = self.run_command_status("coverage run empty.py")
         assert st == 0
-        st, _ = self.run_command_status("coverage report")
+        st, _ = self.run_command_status(f"coverage {cmd}")
         # An empty file is marked as 100% covered, so this is ok.
         assert st == 0
 
@@ -1588,6 +1589,28 @@ class ProcessStartupTest(CoverageTest):
         data = coverage.CoverageData(".mycovdata")
         data.read()
         assert line_counts(data)["sub.py"] == 3
+
+    def test_config_dir_in_subprocess(self) -> None:
+        # The child starts elsewhere, but measures and writes data in the project.
+        self.make_file("src/child.py", "answer = 42\n")
+        self.make_file(
+            "coverage.ini",
+            """\
+            [run]
+            source = ${COVERAGE_CONFIG_DIR}/src
+            data_file = ${COVERAGE_CONFIG_DIR}/.childdata
+            """,
+        )
+        self.del_environ("COVERAGE_CONFIG_DIR")
+        self.set_environ("COVERAGE_PROCESS_START", os.path.abspath("coverage.ini"))
+        os.mkdir("elsewhere")
+        with chdir("elsewhere"):
+            self.run_command("python ../src/child.py")
+            self.assert_doesnt_exist(".childdata")
+
+        data = coverage.CoverageData(".childdata")
+        data.read()
+        assert line_counts(data) == {"child.py": 1}
 
     def test_subprocess_with_pth_files_and_parallel(self) -> None:
         # https://github.com/coveragepy/coveragepy/issues/492

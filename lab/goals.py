@@ -53,13 +53,15 @@ def main(argv):
     parser.add_argument(
         "--verbose", "-v", action="store_true", help="Be chatty about what's happening"
     )
+    parser.add_argument("--quiet", "-q", action="store_true", help="Less output")
     parser.add_argument("goal", type=float, help="Coverage goal")
     parser.add_argument("pattern", type=str, nargs="+", help="Patterns to check")
     args = parser.parse_args(argv)
 
-    print("** Note: this is a proof-of-concept. Support is not promised. **")
-    print("Read more: https://nedbatchelder.com/blog/202111/coverage_goals.html")
-    print("Feedback is appreciated: https://github.com/coveragepy/coveragepy/issues/691")
+    if not args.quiet:
+        print("** Note: this is a proof-of-concept. Support is not promised. **")
+        print("Read more: https://nedbatchelder.com/blog/202111/coverage_goals.html")
+        print("Feedback is appreciated: https://github.com/coveragepy/coveragepy/issues/691")
 
     if args.file and args.group:
         print("Can't use --file and --group together")

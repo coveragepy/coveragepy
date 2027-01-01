@@ -9,6 +9,8 @@ https://coverage.readthedocs.io
 
 """
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 # mypy's convention is that "import as" names are public from the module.

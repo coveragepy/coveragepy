@@ -10,6 +10,7 @@ import re
 import sys
 import textwrap
 import warnings
+from pathlib import Path
 
 import pytest
 
@@ -17,6 +18,7 @@ from coverage import env
 from coverage.phystokens import source_encoding, source_token_lines
 from coverage.python import get_python_source
 from tests.coveragetest import TESTS_DIR, CoverageTest
+from tests.helpers import all_our_source_files
 
 # A simple program and its token stream.
 SIMPLE = """\
@@ -75,9 +77,9 @@ class PhysTokensTest(CoverageTest):
             text = "".join(t for _, t in line)
             tokenized += text + "\n"
         # source_token_lines doesn't preserve trailing spaces, so trim all that
-        # before comparing.
+        # before comparing. It also expands tabs.
         source = source.replace("\r\n", "\n")
-        source = re.sub(r"(?m)[ \t]+$", "", source)
+        source = re.sub(r"(?m)[ \t]+$", "", source).expandtabs(8)
         tokenized = re.sub(r"(?m)[ \t]+$", "", tokenized)
         assert source == tokenized
 
@@ -100,10 +102,14 @@ class PhysTokensTest(CoverageTest):
     def test_bug_822(self) -> None:
         self.check_tokenization(BUG_822)
 
-    def test_tokenize_real_file(self) -> None:
-        # Check the tokenization of a real file (large, btw).
-        real_file = os.path.join(TESTS_DIR, "test_coverage.py")
-        self.check_file_tokenization(real_file)
+    def test_tokenize_all_our_files(self) -> None:
+        bad = []
+        for fname, source in all_our_source_files():
+            try:
+                self.check_tokenization(source)
+            except AssertionError:  # pragma: only failure
+                bad.append(str(fname.relative_to(Path.cwd())))
+        assert bad == []
 
     def test_1828(self) -> None:
         # https://github.com/coveragepy/coveragepy/pull/1828
@@ -135,6 +141,69 @@ class PhysTokensTest(CoverageTest):
             [("ws", "     "), ("str", '"bbb \\')],
             [("str", '     ccc"'), ("op", "]")],
         ]
+
+    def test_backslash_only_lines(self) -> None:
+        # A line with only a backslash continuation has no tokens, but it's
+        # still a line of the source.
+        source = textwrap.dedent("""\
+            a = (b,  # c
+                \\
+            )
+            x = 1 + \\
+                \\
+                2
+            \\
+            y = 3
+            if a:
+                \\
+                z = 4
+            """)
+        self.check_tokenization(source)
+        tokens = list(source_token_lines(source))
+        assert tokens[1] == [("ws", "    "), ("xx", "\\")]
+        assert tokens[6] == [("xx", "\\")]
+        assert tokens[7] == [("nam", "y"), ("ws", " "), ("op", "="), ("ws", " "), ("num", "3")]
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            # The first line of the string ends like the token before it.
+            """\
+            options = {
+                "ciphers": "AES256:\\
+                            AES128",
+            }
+            x = 1
+            """,
+            """\
+            check(result, "Once a month has passed, \\
+                records may be set")
+            x = 1
+            """,
+            """\
+            query = "SELECT a FROM t WHERE b = \\
+                1"
+            x = 1
+            """,
+            # Some backslashes continue the line, and some are in the strings.
+            """\
+            a = \\
+                "b = \\
+                c" \\
+                "d" + \\
+                "+ \\
+                e"
+            x = 1
+            """,
+        ],
+    )
+    def test_backslash_in_string_like_previous_token(self, source: str) -> None:
+        # The backslash is part of the string, so it isn't also a continuation.
+        source = textwrap.dedent(source)
+        self.check_tokenization(source)
+        tokens = list(source_token_lines(source))
+        assert len(tokens) == source.count("\n")
+        assert tokens[-1] == [("nam", "x"), ("ws", " "), ("op", "="), ("ws", " "), ("num", "1")]
 
     @pytest.mark.parametrize(
         "fname",
@@ -178,6 +247,31 @@ class PhysTokensTest(CoverageTest):
             ]
         else:
             assert tokens == [[("str", "f'Look: {x} {{x}}!'")]]
+
+    def test_fstring_named_unicode_escapes(self) -> None:
+        # The braces of \N{...} escapes aren't doubled, unlike literal braces.
+        self.check_tokenization(
+            textwrap.dedent("""\
+                f'\\N{BULLET} {x} {{x}}'
+                f'{x}\\N{BULLET}}}{{ \\N{BULLET}x}}'
+                f'\\\\N{{x}} \\\\\\N{BULLET}}}'
+                rf'\\N{{x}} {x}'
+                f'''{{
+                \\N{BULLET}}}
+                '''
+                """)
+        )
+
+    def test_tstrings(self) -> None:
+        self.check_tokenization(
+            textwrap.dedent("""\
+                t'Look: {x} {{x}}! \\N{BULLET}'
+                t'continued \\
+                line {x}'
+                t'''{{
+                }}'''
+                """)
+        )
 
 
 class SoftKeywordTest(CoverageTest):

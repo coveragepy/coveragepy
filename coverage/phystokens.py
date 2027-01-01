@@ -23,69 +23,43 @@ from coverage.types import TLineNo, TSourceTokenLines
 TToken = tuple[int, str, tuple[int, int], tuple[int, int], str]
 TokenInfos = Iterable[TToken]
 
+# The token types for the literal text of f-strings and t-strings.
+STRING_MIDDLE_TYPES: set[int] = set()
+if env.PYBEHAVIOR.fstring_syntax:
+    STRING_MIDDLE_TYPES.add(token.FSTRING_MIDDLE)
+if env.PYBEHAVIOR.tstring_syntax:
+    STRING_MIDDLE_TYPES.add(token.TSTRING_MIDDLE)
 
-def _phys_tokens(toks: TokenInfos) -> TokenInfos:
+
+def _phys_tokens(toks: TokenInfos, lines: list[str]) -> TokenInfos:
     """Return all physical tokens, even line continuations.
 
     tokenize.generate_tokens() doesn't return a token for the backslash that
     continues lines.  This wrapper provides those tokens so that we can
     re-create a faithful representation of the original source.
 
+    `lines` are the lines of the source, without their newlines.
+
     Returns the same values as generate_tokens()
 
     """
-    last_line: str | None = None
-    last_lineno = -1
-    last_ttext: str = ""
+    # Where the last token ended.
+    last_lineno = 1
+    last_col = 0
     for ttype, ttext, (slineno, scol), (elineno, ecol), ltext in toks:
-        if last_lineno != elineno:
-            if last_line and last_line.endswith("\\\n"):
-                # We are at the beginning of a new line, and the last line
-                # ended with a backslash.  We probably have to inject a
-                # backslash token into the stream. Unfortunately, there's more
-                # to figure out.  This code::
-                #
-                #   usage = """\
-                #   HEY THERE
-                #   """
-                #
-                # triggers this condition, but the token text is::
-                #
-                #   '"""\\\nHEY THERE\n"""'
-                #
-                # so we need to figure out if the backslash is already in the
-                # string token or not.
-                inject_backslash = True
-                if last_ttext.endswith("\\"):
-                    inject_backslash = False
-                elif ttype == token.STRING:
-                    if (  # pylint: disable=simplifiable-if-statement
-                        last_line.endswith("\\\n")
-                        and last_line.rstrip(" \\\n").endswith(last_ttext)
-                    ):
-                        # Deal with special cases like such code::
-                        #
-                        #   a = ["aaa",\ # there may be zero or more blanks between "," and "\".
-                        #        "bbb \
-                        #        ccc"]
-                        #
-                        inject_backslash = True
-                    else:
-                        # It's a multi-line string and the first line ends with
-                        # a backslash, so we don't need to inject another.
-                        inject_backslash = False
-                elif env.PYBEHAVIOR.fstring_syntax and ttype == token.FSTRING_MIDDLE:
-                    inject_backslash = False
-                if inject_backslash:
-                    # Figure out what column the backslash is in.
-                    ccol = len(last_line.split("\n")[-2]) - 1
-                    # Yield the token, with a fake token type.
-                    yield (99999, "\\\n", (slineno, ccol), (slineno, ccol + 2), last_line)
-            last_line = ltext
-        if ttype not in (tokenize.NEWLINE, tokenize.NL):
-            last_ttext = ttext
+        # If we've moved to a new line, look at the lines we've left. A backslash
+        # at the end of one continues it if it's after the last token. If it's
+        # inside the last token, a string or a comment, we already have it.
+        for lineno in range(last_lineno, slineno):
+            line = lines[lineno - 1]
+            if line.endswith("\\") and len(line) > last_col:
+                # Yield the backslash, with a fake token type.
+                ccol = len(line) - 1
+                yield (99999, "\\\n", (lineno, ccol), (lineno, ccol + 2), line + "\n")
+            last_col = 0
         yield (ttype, ttext, (slineno, scol), (elineno, ecol), ltext)
         last_lineno = elineno
+        last_col = ecol
 
 
 def find_soft_key_lines(source: str) -> set[TLineNo]:
@@ -125,9 +99,13 @@ def source_token_lines(source: str) -> TSourceTokenLines:
     Each pair has a token class, and the token text.
 
     If you concatenate all the token texts, and then join them with newlines,
-    you should have your original `source` back, with two differences:
-    trailing white space is not preserved, and a final line with no newline
-    is indistinguishable from a final line with a newline.
+    you should have your original `source` back, with some white space
+    differences:
+
+    - Tabs are expanded to eight-column increments,
+    - Line-ends are NL-only,
+    - Trailing white space is lost, and
+    - A final line with no newline is the same as a final line with a newline.
 
     """
 
@@ -140,7 +118,7 @@ def source_token_lines(source: str) -> TSourceTokenLines:
 
     soft_key_lines = find_soft_key_lines(source)
 
-    for ttype, ttext, (sline, scol), (_, ecol), _ in _phys_tokens(tokgen):
+    for ttype, ttext, (sline, scol), (_, ecol), _ in _phys_tokens(tokgen, source.split("\n")):
         mark_start = True
         if "\n" in ttext:
             parts = re.split("(\n)", ttext)
@@ -157,9 +135,14 @@ def source_token_lines(source: str) -> TSourceTokenLines:
             elif ttype in ws_tokens:
                 mark_end = False
             else:
-                if env.PYBEHAVIOR.fstring_syntax and ttype == token.FSTRING_MIDDLE:
-                    part = part.replace("{", "{{").replace("}", "}}")
-                    ecol = scol + len(part)
+                if ttype in STRING_MIDDLE_TYPES and part.endswith(("{", "}")):
+                    # The tokenizer gives a doubled brace as one brace at the
+                    # end of the token, and skips the second one: put it back.
+                    # A closing brace can also end a \N{...} escape, which
+                    # isn't doubled.
+                    if not re.search(r"\{[^{}]*\}\Z", part):
+                        part += part[-1]
+                        ecol += 1
                 if mark_start and scol > col:
                     line.append(("ws", " " * (scol - col)))
                     mark_start = False

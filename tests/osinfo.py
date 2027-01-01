@@ -83,7 +83,7 @@ elif sys.platform.startswith("linux"):
         """How much RAM is this process using? (Linux implementation)"""
         return _VmB("VmRSS")
 
-else:
+else:  # pragma: skip if not main
     # Generic implementation.
     def process_ram() -> int:
         """How much RAM is this process using? (stdlib implementation)"""

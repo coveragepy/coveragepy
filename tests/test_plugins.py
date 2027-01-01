@@ -801,6 +801,98 @@ class GoodFileTracerTest(FileTracerTest):
         with pytest.raises(NoSource):
             cov.analysis("fictional.py")
 
+    def test_threads_racing_into_a_new_file(self) -> None:
+        # Thread A asks should_trace about racer.py, and is still in
+        # file_tracer() when thread B asks too and starts running the file.
+        # Then A's disposition replaces B's in the shared should_trace_cache.
+        # The C tracer used to borrow the disposition and file tracer of a
+        # running frame from that cache, so B's were freed while B still used
+        # them.
+        self.make_file(
+            "racing_plugin.py",
+            """\
+            import threading
+            import weakref
+            import coverage.plugin
+
+            a_in_file_tracer = threading.Event()
+            b_running = threading.Event()
+            a_running = threading.Event()
+            tracers = {}
+
+            class Plugin(coverage.CoveragePlugin):
+                def file_tracer(self, filename):
+                    if filename.endswith("racer.py"):
+                        thread = threading.current_thread().name
+                        if thread == "A":
+                            # B runs racer.py while A waits here.
+                            a_in_file_tracer.set()
+                            b_running.wait()
+                        tracer = RacerTracer(filename)
+                        tracers[thread] = weakref.ref(tracer)
+                        return tracer
+
+            class RacerTracer(coverage.plugin.FileTracer):
+                def __init__(self, filename):
+                    self.filename = filename
+                def source_filename(self):
+                    return self.filename
+
+            def coverage_init(reg, options):
+                reg.add_file_tracer(Plugin())
+            """,
+        )
+        self.make_file(
+            "racer.py",
+            """\
+            sync()
+            if thread == "B":
+                b_ran = True
+            """,
+        )
+        self.make_file(
+            "race.py",
+            """\
+            import threading
+            from racing_plugin import a_in_file_tracer, a_running, b_running, tracers
+
+            # Compiled, not imported, so that no thread runs racer.py before A and B.
+            with open("racer.py", encoding="ascii") as f:
+                racer = compile(f.read(), "racer.py", "exec")
+
+            def b_sync():
+                b_running.set()
+                # A's disposition replaces B's while B waits here.
+                a_running.wait()
+                if tracers["B"]() is None:
+                    # B's next line would use its freed file tracer.
+                    raise RuntimeError("B's file tracer was freed")
+
+            errors = []
+
+            def run(sync):
+                thread = threading.current_thread().name
+                try:
+                    exec(racer, {"sync": sync, "thread": thread})
+                except Exception as exc:
+                    errors.append(exc)
+
+            a = threading.Thread(target=run, args=(a_running.set,), name="A")
+            a.start()
+            a_in_file_tracer.wait()
+            b = threading.Thread(target=run, args=(b_sync,), name="B")
+            b.start()
+            a.join()
+            b.join()
+            """,
+        )
+        cov = coverage.Coverage()
+        cov.set_option("run:plugins", ["racing_plugin"])
+        race = self.start_import_stop(cov, "race")
+        assert race.errors == []
+        # Line 3 only ran in B, after A's disposition replaced B's.
+        assert sorted_lines(cov.get_data(), os.path.abspath("racer.py")) == [1, 2, 3]
+
 
 class BadFileTracerTest(FileTracerTest):
     """Test error handling around file tracer plugins."""

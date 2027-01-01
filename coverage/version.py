@@ -4,11 +4,13 @@
 """The version and URL for coverage.py"""
 # This file is exec'ed in setup.py, don't import anything!
 
+# pragma: enforce 100% coverage
+
 from __future__ import annotations
 
 # version_info: same semantics as sys.version_info.
 # _dev: the .devN suffix if any.
-version_info = (7, 18, 1, "alpha", 0)
+version_info = (7, 19, 0, "alpha", 0)
 _dev = 1
 
 

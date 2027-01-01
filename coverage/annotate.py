@@ -101,6 +101,8 @@ class AnnotateReporter:
                     covered = j >= len(missing) or missing[j] > lineno
                 if self.blank_re.match(line):
                     dest.write("  ")
+                elif lineno in excluded:
+                    dest.write("- ")
                 elif self.else_re.match(line):
                     # Special logic for lines containing only "else:".
                     if j >= len(missing):
@@ -109,8 +111,6 @@ class AnnotateReporter:
                         dest.write("! ")
                     else:
                         dest.write("> ")
-                elif lineno in excluded:
-                    dest.write("- ")
                 elif covered:
                     dest.write("> ")
                 else:

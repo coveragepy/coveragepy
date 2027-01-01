@@ -97,17 +97,27 @@ $dark-context-bg-color:   #056;
     }
 }
 
+// Clicking shouldn't show an outline, but keyboard users still need to see one.
+@mixin no-click-border {
+    &:active, &:focus:not(:focus-visible) {
+        outline: none;
+    }
+}
+
 @mixin button-shape {
     font-family: inherit;
     font-size: inherit;
+    // When not selected, the border is `1px` and the margin is `1px .1em+1px`.
+    // That's so when selected (see .show_run), we can change the border to
+    // `2px` and the margin to `0 .1em` and nothing will move on the page.
     border: 1px solid;
+    margin: 1px calc(.1em + 1px);
     border-radius: .2em;
     background: $light-gray2;
     @include background-dark($dark-gray2);
     color: inherit;
     text-decoration: none;
     padding: .1em .5em;
-    margin: 1px calc(.1em + 1px);
     cursor: pointer;
     border-color: $light-gray3;
     @include border-color-dark($dark-gray3);
@@ -195,17 +205,48 @@ header {
         margin-top: .5em;
         font-size: 1em;
 
-        a.button {
-            @include button-shape;
-            &.current {
-                border: 2px solid;
-                background: $light-bg;
-                @include background-dark($dark-bg);
-                border-color: $light-gray4;
-                @include border-color-dark($dark-gray4);
-                cursor: default;
+        .buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .25em .5em;
+
+            a {
+                @include button-shape;
+                margin: 0;
+                &.current {
+                    border: 2px solid;
+                    // Offset the thicker border.
+                    margin: -1px;
+                    background: $light-bg;
+                    @include background-dark($dark-bg);
+                    border-color: $light-gray4;
+                    @include border-color-dark($dark-gray4);
+                    cursor: default;
+                }
             }
         }
+
+        .causes {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .25em .5em;
+
+            a {
+                @include no-click-border;
+                img {
+                    display: block;
+                }
+            }
+        }
+    }
+
+    .indexfile & h2 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25em 2em;
+        // The buttons are taller than the text, so use less margin around them.
+        margin: .375em 0 -.125em;
     }
 
     p.text {
@@ -381,7 +422,15 @@ header button {
 }
 
 #help_panel_state {
-    display: none;
+    // Keep the checkbox focusable, but show focus on the keyboard icon.
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+
+    &:focus-visible + label img {
+        outline: 2px dashed $focus-color;
+        outline-offset: 2px;
+    }
 }
 
 #help_panel {
@@ -513,6 +562,10 @@ $border-indicator-width: .2em;
         }
 
         &.mis {
+            .n a::after {
+                content: "" / " missing";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $mis-color;
             }
@@ -545,6 +598,10 @@ $border-indicator-width: .2em;
         }
 
         &.run {
+            .n a::after {
+                content: "" / " covered";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $run-color;
             }
@@ -577,6 +634,10 @@ $border-indicator-width: .2em;
         }
 
         &.exc {
+            .n a::after {
+                content: "" / " excluded";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $exc-color;
             }
@@ -609,6 +670,10 @@ $border-indicator-width: .2em;
         }
 
         &.par {
+            .n a::after {
+                content: "" / " partial";
+            }
+
             .t {
                 border-left: $border-indicator-width solid $par-color;
             }

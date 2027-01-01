@@ -20,6 +20,8 @@ Coverage.py can annotate your source code to show which lines were executed
 and which were not.  The **html** command creates an HTML report similar to the
 **report** summary, but as an HTML file.  Each module name links to the source
 file decorated to show the status of each line.
+The line number links include the coverage status for screen readers, so you
+can tell which statements are covered, missing, excluded, or partially covered.
 
 Here's a `sample report <../sample_html/index.html>`__.
 
@@ -29,7 +31,8 @@ colored counts at the top of the file are buttons to turn on and off the
 highlighting.
 
 A number of keyboard shortcuts are available for navigating the report.
-Click the keyboard icon in the upper right to see the complete list.
+To see the complete list, click the keyboard icon in the upper right or
+press Tab to focus it and then press Space.
 
 .. [[[cog show_help("html") ]]]
 .. code::

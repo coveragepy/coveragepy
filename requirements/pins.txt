@@ -3,10 +3,9 @@
 
 # Version pins, for use as a constraints file.
 
-# Sphinx 9 wants to move the theme back to 0.5.1, but the newer theme is ok too.
-sphinx-rtd-theme>=3.0.2
-
-# Pytest 9.2.0 broke pytest-xdist grouping by name.
-# Might be fixed by a new xdist: https://github.com/pytest-dev/pytest-xdist/pull/1402
-# Pytest tracking issue: https://github.com/pytest-dev/pytest/issues/15303
-pytest<9.2.0
+# cibuildwheel==4.4.0 can't build the ios arm64_iphonesimulator wheels:
+# > /Users/runner/Library/Developer/CoreSimulator/Devices/A1A70056-8531-4E08-904B-B405ED12AC34/data/Containers/Bundle/Application/12EC1F6E-43EB-4327-842C-CF65A919A7F1/iOSTestbed.app/iOSTestbed:
+# > Error while finding module specification for 'tests.smoke' (ModuleNotFoundError: No module named 'tests')
+# https://github.com/pypa/cibuildwheel/issues/3108 is the fixed issue, which
+# will be in the next cibuildwheel release.
+cibuildwheel!=4.4.0

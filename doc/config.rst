@@ -98,6 +98,20 @@ control what happens if the variable isn't defined in the environment:
 - Otherwise, missing environment variables will result in empty strings with no
   error.
 
+Variable substitution can also use ``${COVERAGE_CONFIG_DIR}``, the absolute
+directory containing the configuration file. You can use this to make other
+paths relative to the configuration file. For example, if a subprocess starts
+in a different working directory, these settings let it measure the same source
+files and write data in the same directory as its parent:
+
+.. code-block:: ini
+
+    [run]
+    source = ${COVERAGE_CONFIG_DIR}/src
+    data_file = ${COVERAGE_CONFIG_DIR}/.coverage
+    parallel = True
+
+.. version-added:: 7.19.0 ``${COVERAGE_CONFIG_DIR}``
 
 Sample file
 ...........
@@ -646,7 +660,7 @@ equivalent when combining data from different machines:
     .. code-tab:: toml
         :caption: .coveragerc.toml
 
-        # You can also use sections like [tool.coverage.run]
+        # You can also use sections like [tool.coverage.paths]
         [paths]
         source = [
             "src/",
@@ -663,7 +677,7 @@ equivalent when combining data from different machines:
             /jenkins/build/*/src
             c:\myproj\src
 
-.. [[[end]]] (sum: Aq4877/XV0)
+.. [[[end]]] (sum: 6/trxDtVUr)
 
 
 The names of the entries ("source" in this example) are ignored, you may choose
@@ -898,6 +912,18 @@ with ``-`` for descending sort (for example, "-cover").
 
 Settings particular to HTML reporting.  The settings in the ``[report]``
 section also apply to HTML output, where appropriate.
+
+
+.. _config_html_causes:
+
+[html] causes
+.............
+
+(boolean, default True) Should the index pages of the HTML report show badges
+chosen at random, encouraging support for causes including supporting
+coverage.py.
+
+.. version-added:: 7.19.0
 
 
 .. _config_html_directory:

@@ -1612,6 +1612,17 @@ class CmdLineStdoutTest(BaseCmdLineTest):
         out = self.stdout()
         assert expected_command_name in out
 
+    def test_cmd_help_contains_command_name_from_package(self) -> None:
+        # Same as above, but for the help of a single command, which is
+        # produced by the command's option parser.
+        fake_command_path = os_sep("lorem/ipsum/dolor/__main__.py")
+        fake_argv = [fake_command_path, "sit", "amet"]
+        with mock.patch.object(sys, "argv", new=fake_argv):
+            self.command_line("report --help")
+        out = self.stdout()
+        assert "Usage: dolor report " in out
+        assert "__main__.py" not in out
+
     def test_help(self) -> None:
         self.command_line("help")
         lines = self.stdout().splitlines()
