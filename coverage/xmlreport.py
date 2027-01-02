@@ -195,7 +195,8 @@ class XmlReporter:
         # Create the "lines" and "package" XML elements, which
         # are populated later.  Note that a package == a directory.
         filename = fr.filename.replace("\\", "/")
-        for source_path in self.source_paths:
+        # Sources can be nested. Use the innermost, so that names don't depend on set ordering.
+        for source_path in sorted(self.source_paths, key=len, reverse=True):
             if not self.config.relative_files:
                 source_path = files.canonical_filename(source_path)
             if filename.startswith(source_path.replace("\\", "/") + "/"):

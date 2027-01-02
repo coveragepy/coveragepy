@@ -644,6 +644,24 @@ class XmlPackageStructureTest(XmlTestHelpers, CoverageTest):
         elts = dom.findall(".//sources/source")
         assert [elt.text for elt in elts] == ["src"]
 
+    def test_nested_sources(self) -> None:
+        # Files are named relative to their innermost source. "app" is a source by
+        # import name, so the current directory also becomes a source, containing
+        # all of the others. The sources are kept in a set, so use enough of them
+        # that iterating in the right order by chance is very unlikely.
+        self.make_file("lib/app.py", "a = 1\n")
+        test_dirs = ["tests", "tests/d1", "tests/d1/d2", "tests/d1/d2/d3", "tests/d1/d2/d3/d4"]
+        for i, test_dir in enumerate(test_dirs):
+            self.make_file(f"{test_dir}/test_{i}.py", f"t = {i}\n")
+        cov = coverage.Coverage(source=["app", *test_dirs])
+        with cov.collect():
+            import_local_file("app", "lib/app.py")
+        cov.xml_report()
+
+        dom = ElementTree.parse("coverage.xml")
+        filenames = {elt.get("filename") for elt in dom.findall(".//class")}
+        assert filenames == {"lib/app.py", *(f"test_{i}.py" for i in range(len(test_dirs)))}
+
 
 def compare_xml(expected: str, actual: str, actual_extra: bool = False) -> None:
     """Specialized compare function for our XML files."""
