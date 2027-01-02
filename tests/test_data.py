@@ -1076,6 +1076,25 @@ class CoverageDataFilesTest(CoverageTest):
         covdata2.read()
         assert_line_counts(covdata2, {})
 
+    def test_erasing_resets_arcs_metadata(self) -> None:
+        covdata1 = DebugCoverageData()
+        covdata1.add_arcs(ARCS_3)
+        covdata1.write()
+        assert covdata1.has_arcs()
+
+        covdata1.erase()
+        assert not covdata1.has_arcs()
+
+        covdata1.add_arcs(ARCS_4)
+        covdata1.write()
+
+        covdata2 = DebugCoverageData()
+        covdata2.read()
+        assert covdata2.has_arcs()
+        assert_measured_files(covdata2, ["x.py", "z.py"])
+        assert_count_equal(covdata2.arcs("x.py"), [(-1, 2), (2, 5), (5, -1)])
+        assert_count_equal(covdata2.lines("x.py"), [2, 5])
+
     def test_erasing_parallel(self) -> None:
         self.make_file("datafile.1")
         self.make_file("datafile.2")
