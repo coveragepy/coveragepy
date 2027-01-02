@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import datetime
 import errno
 import functools
@@ -18,7 +17,7 @@ import os.path
 import re
 import sys
 import types
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from types import ModuleType
 from typing import Any, NoReturn, TypeVar
 
@@ -65,16 +64,6 @@ class SysModuleSaver:
         new_modules = set(sys.modules) - self.old_modules
         for m in new_modules:
             del sys.modules[m]
-
-
-@contextlib.contextmanager
-def sys_modules_saved() -> Iterator[None]:
-    """A context manager to remove any modules imported during a block."""
-    saver = SysModuleSaver()
-    try:
-        yield
-    finally:
-        saver.restore()
 
 
 def nice_pair(pair: TArc) -> str:

@@ -7,15 +7,20 @@ from __future__ import annotations
 
 import fnmatch
 import glob
+import importlib.abc
+import importlib.machinery
+import importlib.util
 import os
 import os.path
 import re
 import shutil
 import sys
 import textwrap
-from collections.abc import Callable, Iterable
+import threading
+import types
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import chdir
-from typing import cast
+from typing import Any, cast
 from unittest import mock
 
 import pytest
@@ -25,6 +30,7 @@ from coverage import Coverage, env
 from coverage.data import line_counts, sorted_lines
 from coverage.exceptions import ConfigError, CoverageException, NoDataError, NoSource
 from coverage.files import abs_file, relative_filename
+from coverage.inorout import file_and_path_for_module
 from coverage.misc import first, import_local_file
 from coverage.types import FilePathClasses, FilePathType, TCovKwargs
 from tests import testenv
@@ -1872,3 +1878,290 @@ class EnsureDirErrorTest(CoverageTest):
         cov = self.measured_cov()
         with pytest.raises(CoverageException, match=self.blocked_msg("annotated files:")):
             cov.annotate(directory="blocker")
+
+
+class FileAndPathForModuleTest(CoverageTest):
+    """Tests for non-importing module resolution in InOrOut."""
+
+    def test_source_pkgs_dotted_does_not_import_parent(self) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2189
+        # Specifying a dotted source_pkgs entry must not import the parent
+        # package (and then delete it from sys.modules), which breaks packages
+        # whose __init__.py has one-time initialization such as nanobind/PyO3
+        # C extensions.
+        self.make_file(
+            "no_preinit/__init__.py",
+            """\
+            import os
+            marker = os.path.join(os.path.dirname(__file__), "init_runs.txt")
+            with open(marker, "a", encoding="utf-8") as f:
+                f.write("init\\n")
+            """,
+        )
+        self.make_file(
+            "no_preinit/sub.py",
+            """\
+            def answer():
+                return 42
+            """,
+        )
+
+        cov = coverage.Coverage(source_pkgs=["no_preinit.sub"])
+        with cov.collect():
+            assert "no_preinit" not in sys.modules
+            assert not os.path.exists("no_preinit/init_runs.txt")
+            import no_preinit.sub  # pylint: disable=import-error
+
+            assert no_preinit.sub.answer() == 42
+
+        with open("no_preinit/init_runs.txt", encoding="utf-8") as f:
+            assert f.read().splitlines() == ["init"]
+
+        data = cov.get_data()
+        measured = self.get_measured_filenames(data)
+        assert "sub.py" in measured
+        assert sorted_lines(data, measured["sub.py"]) == [1, 2]
+
+    def test_2247(self) -> None:
+        # https://github.com/coveragepy/coveragepy/issues/2247
+        #
+        # Coverage.py used to import modules for its own purposes while
+        # resolving `source_pkgs`, and afterward removed anything new from
+        # sys.modules so the import left no trace.  But sys.modules is
+        # process-wide: a module that another thread imported during that
+        # window was removed too, and that thread's import then failed with
+        # KeyError.  Now `source_pkgs` are resolved without importing anything,
+        # so there is nothing to clean up and nothing to remove.
+        #
+        # The window is normally microseconds wide.  Three Events hold it open
+        # and force one exact interleaving of the two threads:
+        #
+        #   1. main enters coverage's window, sets `window`, and waits.
+        #   2. the victim thread wakes and imports victim_slow.  importlib
+        #      registers the module in sys.modules and calls exec_module,
+        #      which sets `in_exec` and waits.
+        #   3. main wakes and leaves the window.  Before the fix, coverage
+        #      deleted victim_slow from sys.modules here.
+        #   4. main sets `release`.  The victim wakes, exec_module returns, and
+        #      importlib looks victim_slow back up in sys.modules, which raised
+        #      KeyError before the fix.
+        #
+        # `release` is what makes the failure deterministic: it holds the
+        # victim inside exec_module until the window has closed.
+        window, in_exec, release = (threading.Event() for _ in range(3))
+        victim_exc: BaseException | None = None
+
+        orig = coverage.inorout.file_and_path_for_module
+
+        def hooked(name: str) -> tuple[str | None, list[str]]:
+            # Coverage calls this from inside the window, so this is step 1.
+            window.set()
+            in_exec.wait(10)
+            return orig(name)
+
+        # The loader and finder import a fake module named "victim_slow",
+        # standing in for any real import slow enough to overlap coverage's
+        # window.  The loader stalls in exec_module to make it slow;
+        # create_module returns None so importlib builds the module itself.
+        class VictimLoader(importlib.abc.Loader):
+            """Loads victim_slow, slowly."""
+
+            def create_module(
+                self,
+                spec_unused: importlib.machinery.ModuleSpec,
+            ) -> types.ModuleType | None:
+                """Let importlib make the module object itself."""
+                return None
+
+            def exec_module(self, module_unused: types.ModuleType) -> None:
+                """Stall, so the import overlaps coverage's window."""
+                # Step 2: importlib has already put the module in sys.modules.
+                in_exec.set()
+                release.wait(10)
+
+        class VictimFinder(importlib.abc.MetaPathFinder):
+            """Finds victim_slow, and nothing else."""
+
+            def find_spec(
+                self,
+                fullname: str,
+                path_unused: Sequence[str] | None = None,
+                target_unused: types.ModuleType | None = None,
+            ) -> importlib.machinery.ModuleSpec | None:
+                """Claim victim_slow, and nothing else."""
+                if fullname == "victim_slow":
+                    return importlib.util.spec_from_loader(fullname, VictimLoader())
+                return None
+
+        def victim_import() -> None:
+            nonlocal victim_exc
+            window.wait(10)
+            try:
+                importlib.import_module("victim_slow")
+            except Exception as exc:  # pragma: only failure
+                # The threading machinery would only print this to stderr,
+                # failing nothing, so hand it back to the main thread instead.
+                victim_exc = exc
+
+        finder = VictimFinder()
+        victim = threading.Thread(target=victim_import, daemon=True)
+        coverage.inorout.file_and_path_for_module = hooked  # type: ignore[assignment]
+        sys.meta_path.insert(0, finder)
+        try:
+            victim.start()
+            # The package doesn't have to exist: the damage was done by the
+            # window, not by what coverage imported inside it.
+            cov = coverage.Coverage(source_pkgs=["some_pkg_that_does_not_exist"])
+            try:
+                # Opening the window, with step 3 happening as it closes.
+                cov.start()
+                cov.stop()
+                # Changing sys.path makes coverage open the window again while
+                # measuring, so this isn't only a start-up hazard.  CoverageTest
+                # restores sys.path afterward.
+                sys.path.append("/nonexistent")
+                assert cov._inorout is not None
+                cov._inorout.should_trace("/some/module.py", None)
+            finally:
+                cov.stop()
+        finally:
+            release.set()  # step 4
+            victim.join(10)
+            # Read this only after the victim has finished, or a slow victim
+            # thread (PyTracer, a loaded CI machine) would look like a deletion.
+            in_modules = "victim_slow" in sys.modules
+            coverage.inorout.file_and_path_for_module = orig
+            sys.meta_path.remove(finder)
+            sys.modules.pop("victim_slow", None)
+
+        # If coverage stops calling file_and_path_for_module, the hook never
+        # opens the window and this test would pass without testing anything.
+        assert window.is_set(), "coverage never opened the window"
+        assert not victim.is_alive(), "victim thread did not finish"
+        # The KeyError is what users actually reported; the missing sys.modules
+        # entry is the cause, checked separately so a partial fix can't
+        # quietly pass.
+        assert victim_exc is None, f"victim thread's import raised {victim_exc!r}"
+        assert in_modules, "coverage deleted the victim thread's module"
+
+    def test_file_and_path_for_module_cases(self) -> None:
+        self.make_file("fp_pkg/__init__.py", "raise AssertionError('must not import')\n")
+        self.make_file("fp_pkg/sub/__init__.py", "raise AssertionError('must not import')\n")
+        self.make_file("fp_pkg/sub/leaf.py", "x = 1\n")
+        self.make_file("fp_ns/child.py", "y = 2\n")
+        self.make_file("fp_plain.py", "z = 3\n")
+
+        # Invalid / empty names.
+        assert file_and_path_for_module("") == (None, [])
+        assert file_and_path_for_module(".fp_pkg") == (None, [])
+        assert file_and_path_for_module("fp_pkg.") == (None, [])
+        assert file_and_path_for_module("fp_pkg..sub") == (None, [])
+
+        # Nested package & leaf resolved without importing anything.
+        fname, path = file_and_path_for_module("fp_pkg.sub.leaf")
+        assert fname == abs_file("fp_pkg/sub/leaf.py")
+        assert path == []
+        assert "fp_pkg" not in sys.modules
+        assert "fp_pkg.sub" not in sys.modules
+
+        # Namespace package and submodule inside it.
+        ns_fname, ns_path = file_and_path_for_module("fp_ns")
+        assert ns_fname is None
+        assert set(ns_path) == {abs_file("fp_ns")}
+        child_fname, child_path = file_and_path_for_module("fp_ns.child")
+        assert child_fname == abs_file("fp_ns/child.py")
+        assert child_path == []
+        assert "fp_ns" not in sys.modules
+
+        # Non-existent module, non-package parent, missing child.
+        assert file_and_path_for_module("no_such_pkg_xyz") == (None, [])
+        assert file_and_path_for_module("no_such_pkg_xyz.sub") == (None, [])
+        assert file_and_path_for_module("fp_plain.sub") == (None, [])
+        assert file_and_path_for_module("fp_pkg.no_such_sub") == (None, [])
+
+        # Already-imported target module and already-imported parent package.
+        fake_parent = types.ModuleType("fake_loaded_pkg")
+        fake_parent.__path__ = [abs_file("fp_pkg")]
+        fake_leaf = types.ModuleType("fake_loaded_leaf")
+        fake_leaf.__spec__ = importlib.machinery.ModuleSpec(
+            "fake_loaded_leaf", loader=None, origin="/fake/leaf.py"
+        )
+        fake_no_spec = types.ModuleType("fake_no_spec")
+        fake_no_spec.__spec__ = None
+        fake_non_pkg = types.ModuleType("fake_non_pkg")
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fake_loaded_pkg": fake_parent,
+                "fake_loaded_leaf": fake_leaf,
+                "fake_no_spec": fake_no_spec,
+                "fake_non_pkg": fake_non_pkg,
+                "fake_blocked": None,
+            },
+        ):
+            assert file_and_path_for_module("fake_loaded_leaf") == ("/fake/leaf.py", [])
+            assert file_and_path_for_module("fake_no_spec") == (None, [])
+            assert file_and_path_for_module("fake_blocked") == (None, [])
+            assert file_and_path_for_module("fake_blocked.sub") == (None, [])
+            assert file_and_path_for_module("fake_non_pkg.sub") == (None, [])
+            sub_fname, sub_path = file_and_path_for_module("fake_loaded_pkg.sub")
+            assert sub_fname == abs_file("fp_pkg/sub/__init__.py")
+            assert sub_path == [abs_file("fp_pkg/sub")]
+
+        # Legacy meta_path finder without find_spec is skipped; raising finder is caught.
+        class LegacyFinder:
+            """Finder without find_spec."""
+
+        class BrokenFinder:
+            """Finder whose find_spec raises."""
+
+            def find_spec(self, *_args: Any) -> None:
+                """Always raise."""
+                raise RuntimeError("boom")
+
+        sys.meta_path.insert(0, LegacyFinder())  # type: ignore[arg-type]
+        try:
+            fname2, _ = file_and_path_for_module("fp_plain")
+            assert fname2 == abs_file("fp_plain.py")
+        finally:
+            sys.meta_path.pop(0)
+
+        sys.meta_path.insert(0, BrokenFinder())
+        try:
+            assert file_and_path_for_module("fp_plain") == (None, [])
+        finally:
+            sys.meta_path.pop(0)
+
+    def test_source_in_third_party_paths(self) -> None:
+        # Dotted source_pkgs, namespace source_pkgs, and source_dirs located
+        # inside a third-party directory are all recognized without importing.
+        self.make_file("fake_site/tp_pkg/__init__.py", "raise AssertionError('must not import')\n")
+        self.make_file("fake_site/tp_pkg/sub.py", "x = 1\n")
+        self.make_file("fake_site/tp_ns/mod.py", "y = 2\n")
+        self.make_file("fake_site/tp_dir/a.py", "z = 3\n")
+        fake_site = abs_file("fake_site")
+
+        def add_fake_third_party(paths: set[str]) -> None:
+            paths.add(fake_site)
+
+        sys.path.insert(0, fake_site)
+        try:
+            with mock.patch.object(
+                coverage.inorout,
+                "_add_third_party_paths",
+                add_fake_third_party,
+            ):
+                cov = coverage.Coverage(
+                    source_pkgs=["tp_pkg.sub", "tp_ns"],
+                    source_dirs=[abs_file("fake_site/tp_dir")],
+                )
+                cov._init_for_start()
+        finally:
+            sys.path.remove(fake_site)
+
+        assert "tp_pkg" not in sys.modules
+        assert cov._inorout is not None
+        assert abs_file("fake_site/tp_pkg/sub.py") in cov._inorout.source_in_third_paths
+        assert abs_file("fake_site/tp_ns") in cov._inorout.source_in_third_paths
+        assert abs_file("fake_site/tp_dir") in cov._inorout.source_in_third_paths
