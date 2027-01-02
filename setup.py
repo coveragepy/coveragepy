@@ -33,8 +33,8 @@ def get_version_data() -> dict[str, Any]:
 
 
 def get_long_description(url: str) -> str:
-    """Massage README.rst to get the long description."""
-    with open("README.rst", encoding="utf-8") as readme:
+    """Massage README.md to get the long description."""
+    with open("README.md", encoding="utf-8") as readme:
         readme_text = readme.read()
 
     url = url.replace("readthedocs", "@@")
@@ -198,7 +198,7 @@ setup_args = dict(
     author_email="ned@nedbatchelder.com",
     description=__doc__,
     long_description=get_long_description(url=version_data["__url__"]),
-    long_description_content_type="text/x-rst",
+    long_description_content_type="text/markdown",
     keywords="code coverage testing",
     license="Apache-2.0",
     license_files=["LICENSE.txt", "NOTICE.txt"],

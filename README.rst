@@ -42,7 +42,7 @@ Documentation is on `Read the Docs`_.  Code repository and issue tracker are on
 Getting Started
 ---------------
 
-Looking to run ``coverage`` on your test suite? See the `Quick Start section`_
+To run ``coverage`` on your test suite, see the `Quick Start section`_
 of the docs.
 
 .. _Quick Start section: https://coverage.readthedocs.io/#quick-start

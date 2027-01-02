@@ -22,6 +22,7 @@ include LICENSE.txt
 include MANIFEST.in
 include Makefile
 include NOTICE.txt
+include README.md
 include README.rst
 include __main__.py
 include setup.py

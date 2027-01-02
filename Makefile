@@ -144,7 +144,7 @@ $(CSS): $(SCSS)
 workflows:				#- Run cog on the workflows to keep them up-to-date.
 	python -m cogapp -crP .github/workflows/*.yml
 
-prebuild: css workflows cogdoc		#- One command for all source prep.
+prebuild: css workflows cogdoc README.md	#- One command for all source prep.
 
 
 ### Packaging: making releases
@@ -259,14 +259,19 @@ docspell: $(DOCBIN)			#- Run the spell checker on the docs.
 
 ### Publishing docs
 
-.PHONY: github_releases comment_on_fixes
+.PHONY: readme_md changes_md github_releases comment_on_fixes
 
 CHANGES_MD = tmp/rst_rst/changes.md
 SCRIV_SOURCE = tmp/only-changes.md
+RST2MD = pandoc -frst -tgfm --markdown-headings=atx --wrap=none
 
+README.md: README.rst
+	$(RST2MD) README.rst > README.md
+
+changes_md: $(CHANGES_MD)
 $(CHANGES_MD): CHANGES.rst $(DOCBIN)
 	$(SPHINXBUILD) -b rst doc tmp/rst_rst
-	pandoc -frst -tmarkdown_strict --markdown-headings=atx --wrap=none tmp/rst_rst/changes.rst > $(CHANGES_MD)
+	$(RST2MD) tmp/rst_rst/changes.rst > $(CHANGES_MD)
 
 $(SCRIV_SOURCE): $(CHANGES_MD)
 	@# Trim parts of the file that aren't changelog entries.
