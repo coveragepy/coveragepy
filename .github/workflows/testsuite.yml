@@ -351,10 +351,12 @@ jobs:
       - name: "Show text report"
         run: |
           set -xe
-          echo "## Coverage: $(python -m coverage report --format=total)%" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          python -m coverage report -m --skip-covered >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Coverage: $(python -m coverage report --format=total)%"
+            echo '```'
+            python -m coverage report -m --skip-covered
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
 
       - name: "Get total"
@@ -459,11 +461,13 @@ jobs:
           export SHA10
           SLUG=$(date +'%Y%m%d')_$SHA10
           export SLUG
-          echo "sha10=$SHA10" >> "$GITHUB_ENV"
-          echo "slug=$SLUG" >> "$GITHUB_ENV"
-          echo "report_dir=reports/$SLUG/htmlcov" >> "$GITHUB_ENV"
-          echo "url=https://coveragepy.github.io/metacov-reports/reports/$SLUG/htmlcov" >> "$GITHUB_ENV"
-          echo "branch=${REF#refs/heads/}" >> "$GITHUB_ENV"
+          {
+            echo "sha10=$SHA10"
+            echo "slug=$SLUG"
+            echo "report_dir=reports/$SLUG/htmlcov"
+            echo "url=https://coveragepy.github.io/metacov-reports/reports/$SLUG/htmlcov"
+            echo "branch=${REF#refs/heads/}"
+          } >> "$GITHUB_ENV"
 
       - name: "Checkout reports repo"
         env:
@@ -492,14 +496,18 @@ jobs:
         run: |
           set -xe
           # Make the redirect to the latest report.
-          echo "<html><head>" > reports_repo/latest.html
-          echo "<meta http-equiv='refresh' content='0;url=${url}' />" >> reports_repo/latest.html
-          echo "<body>Coverage report redirect..." >> reports_repo/latest.html
+          {
+            echo "<html><head>"
+            echo "<meta http-equiv='refresh' content='0;url=${url}' />"
+            echo "<body>Coverage report redirect..."
+          } > reports_repo/latest.html
           # Make the commit message.
-          echo "${TOTAL}% - ${COMMIT_MESSAGE}" > commit.txt
-          echo "" >> commit.txt
-          echo "${url}" >> commit.txt
-          echo "${sha10}: ${branch}" >> commit.txt
+          {
+            echo "${TOTAL}% - ${COMMIT_MESSAGE}"
+            echo ""
+            echo "${url}"
+            echo "${sha10}: ${branch}"
+          } > commit.txt
           # Commit.
           cd ./reports_repo
           git sparse-checkout set --skip-checks '/*' "$report_dir"
