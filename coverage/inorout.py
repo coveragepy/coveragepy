@@ -31,7 +31,7 @@ from coverage.files import (
     prep_patterns,
 )
 from coverage.misc import isolate_module, sys_modules_saved
-from coverage.python import source_for_file, source_for_morf
+from coverage.python import get_zip_bytes, source_for_file, source_for_morf
 from coverage.types import TDebugCtl, TFileDisposition, TMorf, TWarnFn
 
 if TYPE_CHECKING:
@@ -88,6 +88,23 @@ def name_for_module(filename: str, frame: FrameType | None) -> str | None:
         return inspectedname
     else:
         return dunder_name
+
+
+def could_be_source(filename: str) -> bool:
+    """Could `filename` be a Python source file that we can report on?
+
+    Some code runs with the name of a file that was never on this machine. For
+    example, Cython modules built for the Stable ABI make traceback entries by
+    running code named for the .pyx file they were built from.
+
+    Missing files named like Python files are still accepted, so that reporting
+    can tell the user about them.
+
+    """
+    ext = os.path.splitext(filename)[1].lower()
+    if ext in {"", ".py", ".pyw"} or os.path.exists(filename):
+        return True
+    return get_zip_bytes(filename) is not None
 
 
 def module_is_namespace(mod: ModuleType) -> bool:
@@ -447,6 +464,8 @@ class InOrOut:
                 continue
         else:
             # No plugin wanted it: it's Python.
+            if not could_be_source(canonical):
+                return nope(disp, "file doesn't exist and isn't named like Python")
             disp.trace = True
             disp.source_filename = canonical
 
