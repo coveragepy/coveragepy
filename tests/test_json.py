@@ -8,13 +8,32 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 import coverage
 from coverage import Coverage
+from coverage.exceptions import NoDataError
 from tests.coveragetest import CoverageTest, UsingModulesMixin
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.mark.parametrize("report_type", ["json", "lcov", "xml"])
+def test_failed_report_preserves_previous_output(tmp_path: Path, report_type: str) -> None:
+    """A failed render leaves the earlier report intact."""
+    outfile = tmp_path / f"coverage.{report_type}"
+    previous_report = "previous report\n"
+    outfile.write_text(previous_report, encoding="utf-8")
+    cov = Coverage(data_file=None, config_file=False)
+    report = getattr(cov, f"{report_type}_report")
+
+    with pytest.raises(NoDataError):
+        report(outfile=str(outfile))
+
+    assert outfile.read_text(encoding="utf-8") == previous_report
 
 
 class JsonReportTest(UsingModulesMixin, CoverageTest):
